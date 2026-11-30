@@ -91,6 +91,16 @@ impl From<cosmic_text::Style> for FontStyle {
     }
 }
 
+impl From<FontStyle> for cosmic_text::Style {
+    fn from(value: FontStyle) -> Self {
+        match value {
+            FontStyle::Normal => Self::Normal,
+            FontStyle::Italic => Self::Italic,
+            FontStyle::Oblique => Self::Oblique,
+        }
+    }
+}
+
 /// Specifies the weight of glyphs in the font, their degree of blackness or stroke thickness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FontWeight(pub u16);
@@ -199,6 +209,8 @@ impl Default for TextStyle {
     }
 }
 
+const DEFAULT_LINE_HEIGHT_RATIO: f32 = 1.2;
+
 impl TextStyle {
     pub fn label() -> Self {
         Self {
@@ -207,7 +219,8 @@ impl TextStyle {
     }
 
     pub fn line_height(&self) -> f32 {
-        self.line_height_override.unwrap_or(self.font_size * 1.2)
+        self.line_height_override
+            .unwrap_or(self.font_size * DEFAULT_LINE_HEIGHT_RATIO)
     }
 
     pub fn to_metrics(&self, scale_factor: f32) -> cosmic_text::Metrics {
@@ -216,6 +229,136 @@ impl TextStyle {
             self.line_height() * scale_factor,
         )
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum UnderlineStyle {
+    #[default]
+    None,
+    Single,
+    Double,
+}
+
+impl From<UnderlineStyle> for cosmic_text::UnderlineStyle {
+    fn from(value: UnderlineStyle) -> Self {
+        match value {
+            UnderlineStyle::None => Self::None,
+            UnderlineStyle::Single => Self::Single,
+            UnderlineStyle::Double => Self::Double,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TextDecoration {
+    pub underline: UnderlineStyle,
+    pub underline_color: Option<Color>,
+    pub strikethrough: bool,
+    pub strikethrough_color: Option<Color>,
+    pub overline: bool,
+    pub overline_color: Option<Color>,
+}
+
+impl From<TextDecoration> for cosmic_text::TextDecoration {
+    fn from(value: TextDecoration) -> Self {
+        Self {
+            underline: value.underline.into(),
+            underline_color_opt: value.underline_color.map(to_cosmic_color),
+            strikethrough: value.strikethrough,
+            strikethrough_color_opt: value.strikethrough_color.map(to_cosmic_color),
+            overline: value.overline,
+            overline_color_opt: value.overline_color.map(to_cosmic_color),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TextSpan {
+    pub text: Cow<'static, str>,
+    pub family: Option<FontFamily>,
+    pub weight: Option<FontWeight>,
+    pub font_style: Option<FontStyle>,
+    pub stretch: Option<FontWidth>,
+    pub font_size: Option<f32>,
+    pub line_height_override: Option<f32>,
+    pub color: Option<Color>,
+    pub decoration: TextDecoration,
+}
+
+auto_builders!(TextSpan {
+    family: Option<FontFamily>,
+    weight: Option<FontWeight>,
+    font_style: Option<FontStyle>,
+    stretch: Option<FontWidth>,
+    font_size: Option<f32>,
+    line_height_override: Option<f32>,
+    color: Option<Color>,
+    decoration: TextDecoration,
+});
+
+impl TextSpan {
+    pub fn new<S: Into<Cow<'static, str>>>(text: S) -> Self {
+        Self {
+            text: text.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn bold(self) -> Self {
+        self.weight(FontWeight::BOLD)
+    }
+
+    pub fn italic(self) -> Self {
+        self.font_style(FontStyle::Italic)
+    }
+
+    pub fn underline(mut self) -> Self {
+        self.decoration.underline = UnderlineStyle::Single;
+        self
+    }
+
+    pub fn strikethrough(mut self) -> Self {
+        self.decoration.strikethrough = true;
+        self
+    }
+
+    pub fn overline(mut self) -> Self {
+        self.decoration.overline = true;
+        self
+    }
+
+    pub(crate) fn font_key(&self, base: &FontKey) -> FontKey {
+        FontKey {
+            family: self.family.clone().unwrap_or_else(|| base.family.clone()),
+            stretch: self.stretch.unwrap_or(base.stretch),
+            style: self.font_style.unwrap_or(base.style),
+            weight: self.weight.unwrap_or(base.weight),
+        }
+    }
+
+    pub fn to_metrics(&self, style: &TextStyle, scale_factor: f32) -> cosmic_text::Metrics {
+        let font_size = self.font_size.unwrap_or(style.font_size);
+        let line_height = match (self.line_height_override, self.font_size) {
+            (Some(line_height), _) => line_height,
+            // Keep the same ratio
+            (None, Some(font_size)) if style.font_size > 0.0 => {
+                font_size * style.line_height() / style.font_size
+            }
+            (None, Some(font_size)) => font_size * DEFAULT_LINE_HEIGHT_RATIO,
+            (None, None) => style.line_height(),
+        };
+
+        cosmic_text::Metrics::new(font_size * scale_factor, line_height * scale_factor)
+    }
+}
+
+pub(crate) fn to_cosmic_color(color: Color) -> cosmic_text::Color {
+    cosmic_text::Color::rgba(color.r, color.g, color.b, color.a)
+}
+
+pub(crate) fn from_cosmic_color(color: cosmic_text::Color) -> Color {
+    let [r, g, b, a] = color.as_rgba();
+    Color::rgba(r, g, b, a)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

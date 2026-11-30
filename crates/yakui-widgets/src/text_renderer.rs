@@ -233,9 +233,6 @@ impl TextAtlas {
         glyph: &cosmic_text::LayoutGlyph,
         offset: (f32, f32),
     ) -> (GlyphRender, cosmic_text::PhysicalGlyph) {
-        if glyph.color_opt.is_some() {
-            panic!("Glyph should not have color_opt! yakui uses its own color.");
-        }
         let physical_glyph = glyph.physical(offset, 1.0);
 
         let render = if let Some(kind) = self.glyph_kind_cache.get(&physical_glyph.cache_key) {

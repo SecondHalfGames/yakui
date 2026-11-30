@@ -6,8 +6,8 @@ use yakui_core::widget::{LayoutContext, PaintContext, Widget};
 use yakui_core::{Response, TextureId};
 
 use crate::auto_builders;
-use crate::font::Fonts;
-use crate::style::{TextAlignment, TextStyle};
+use crate::font::{FontSelection, Fonts};
+use crate::style::{TextAlignment, TextSpan, TextStyle, from_cosmic_color, to_cosmic_color};
 use crate::text_renderer::{GlyphRender, Kind, TextGlobalState};
 use crate::util::widget;
 
@@ -75,7 +75,7 @@ impl RenderText {
 
     #[track_caller]
     pub fn show(self, text: &str, style: &TextStyle) -> Response<RenderTextResponse> {
-        Self::show_with_scroll(self, text, style, None)
+        self.show_with_scroll(text, style, None)
     }
 
     #[track_caller]
@@ -85,7 +85,54 @@ impl RenderText {
         style: &TextStyle,
         scroll: Option<cosmic_text::Scroll>,
     ) -> Response<RenderTextResponse> {
-        widget::<RenderTextWidget>((self, text, style, scroll))
+        widget::<RenderTextWidget>((self, RenderTextContent::Plain(text), style, scroll))
+    }
+
+    /// Shows rich text. Styles not set on a span fall back to `style`.
+    #[track_caller]
+    pub fn show_rich(self, spans: &[TextSpan], style: &TextStyle) -> Response<RenderTextResponse> {
+        self.show_rich_with_scroll(spans, style, None)
+    }
+
+    #[track_caller]
+    pub fn show_rich_with_scroll(
+        self,
+        spans: &[TextSpan],
+        style: &TextStyle,
+        scroll: Option<cosmic_text::Scroll>,
+    ) -> Response<RenderTextResponse> {
+        widget::<RenderTextWidget>((self, RenderTextContent::Rich(spans), style, scroll))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum RenderTextContent<'a> {
+    Plain(&'a str),
+    Rich(&'a [TextSpan]),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum OwnedTextContent {
+    Plain(String),
+    Rich(Vec<TextSpan>),
+}
+
+impl OwnedTextContent {
+    fn matches(&self, content: RenderTextContent<'_>) -> bool {
+        match (self, content) {
+            (Self::Plain(a), RenderTextContent::Plain(b)) => a == b,
+            (Self::Rich(a), RenderTextContent::Rich(b)) => a.as_slice() == b,
+            _ => false,
+        }
+    }
+}
+
+impl From<RenderTextContent<'_>> for OwnedTextContent {
+    fn from(value: RenderTextContent<'_>) -> Self {
+        match value {
+            RenderTextContent::Plain(text) => Self::Plain(text.to_owned()),
+            RenderTextContent::Rich(spans) => Self::Rich(spans.to_vec()),
+        }
     }
 }
 
@@ -95,7 +142,7 @@ pub struct RenderTextWidget {
 
     props: RenderText,
 
-    text: String,
+    content: OwnedTextContent,
     style: TextStyle,
     scroll: Option<cosmic_text::Scroll>,
     text_changed: Cell<bool>,
@@ -117,7 +164,7 @@ pub struct RenderTextWidget {
 impl Widget for RenderTextWidget {
     type Props<'a> = (
         RenderText,
-        &'a str,
+        RenderTextContent<'a>,
         &'a TextStyle,
         Option<cosmic_text::Scroll>,
     );
@@ -128,7 +175,7 @@ impl Widget for RenderTextWidget {
             buffer: RefCell::default(),
 
             props: RenderText::new(),
-            text: String::default(),
+            content: OwnedTextContent::Plain(String::new()),
             style: TextStyle::default(),
             scroll: None,
             text_changed: Cell::new(true),
@@ -148,9 +195,9 @@ impl Widget for RenderTextWidget {
         }
     }
 
-    fn update(&mut self, (props, text, style, scroll): Self::Props<'_>) -> Self::Response {
-        if text != self.text {
-            self.text = text.to_string();
+    fn update(&mut self, (props, content, style, scroll): Self::Props<'_>) -> Self::Response {
+        if !self.content.matches(content) {
+            self.content = content.into();
             self.text_changed.set(true);
         }
 
@@ -237,15 +284,41 @@ impl Widget for RenderTextWidget {
                 )
             });
 
+            // rich text spans carry their own metrics, which depend on the style and scale factor
+            let reset_text = text_changed
+                || font_changed
+                || (matches!(self.content, OwnedTextContent::Rich(_))
+                    && (style_changed || scale_changed));
+
             // set_text is potentially expensive.
             // only update the styles if it's not necessary to set the text.
-            if text_changed || font_changed {
-                buffer.set_text(
-                    &self.text,
-                    &fonts.font_selection.get_cosmic_attrs(&self.style.font),
-                    cosmic_text::Shaping::Advanced,
-                    self.style.align.into(),
-                );
+            if reset_text {
+                let default_attrs = fonts.font_selection.get_cosmic_attrs(&self.style.font);
+
+                match &self.content {
+                    OwnedTextContent::Plain(text) => buffer.set_text(
+                        text,
+                        &default_attrs,
+                        cosmic_text::Shaping::Advanced,
+                        self.style.align.into(),
+                    ),
+                    OwnedTextContent::Rich(spans) => buffer.set_rich_text(
+                        spans.iter().map(|span| {
+                            (
+                                span.text.as_ref(),
+                                span_attrs(
+                                    &fonts.font_selection,
+                                    span,
+                                    &self.style,
+                                    ctx.layout.scale_factor(),
+                                ),
+                            )
+                        }),
+                        &default_attrs,
+                        cosmic_text::Shaping::Advanced,
+                        self.style.align.into(),
+                    ),
+                }
             } else if align_changed {
                 for line in &mut buffer.lines {
                     line.set_align(self.style.align.into());
@@ -256,7 +329,7 @@ impl Widget for RenderTextWidget {
                 buffer.set_metrics(self.style.to_metrics(ctx.layout.scale_factor()));
             }
 
-            if text_changed || font_changed || style_changed || max_size_changed || scale_changed {
+            if reset_text || style_changed || max_size_changed || scale_changed {
                 let (measured_width, measured_height) =
                     measure_text_size(buffer, &mut fonts.font_system, max_width);
 
@@ -285,8 +358,7 @@ impl Widget for RenderTextWidget {
                 buffer.set_size(Some(self.physical_text_size.get().x), max_height);
             }
 
-            if text_changed
-                || font_changed
+            if reset_text
                 || align_changed
                 || style_changed
                 || scroll_changed
@@ -297,7 +369,7 @@ impl Widget for RenderTextWidget {
                     buffer.set_scroll(scroll);
                 }
 
-                buffer.shape_until_scroll(&mut fonts.font_system, text_changed || font_changed);
+                buffer.shape_until_scroll(&mut fonts.font_system, reset_text);
             }
 
             self.text_size.get()
@@ -346,8 +418,22 @@ impl Widget for RenderTextWidget {
                         glyph,
                         (physical_layout_pos.x, physical_layout_pos.y + run.line_y),
                     );
-                    paint_text(ctx.paint, render, &physical_glyph, self.style.color);
+                    let color = glyph
+                        .color_opt
+                        .map(from_cosmic_color)
+                        .unwrap_or(self.style.color);
+                    paint_text(ctx.paint, render, &physical_glyph, color);
                 }
+
+                cosmic_text::render_decoration(
+                    &mut DecorationPainter {
+                        paint: ctx.paint,
+                        physical_origin: physical_layout_pos,
+                        inv_scale_factor,
+                    },
+                    &run,
+                    to_cosmic_color(self.style.color),
+                );
             }
 
             if let Some(cursor) = self.props.cursor {
@@ -433,7 +519,43 @@ impl Widget for RenderTextWidget {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+fn span_attrs<'a>(
+    fonts: &'a FontSelection,
+    span: &TextSpan,
+    style: &TextStyle,
+    scale_factor: f32,
+) -> cosmic_text::Attrs<'a> {
+    let mut attrs = fonts
+        .get_cosmic_attrs(&span.font_key(&style.font))
+        .metrics(span.to_metrics(style, scale_factor));
+
+    if let Some(color) = span.color {
+        attrs = attrs.color(to_cosmic_color(color));
+    }
+
+    attrs.text_decoration = span.decoration.into();
+    attrs
+}
+
+struct DecorationPainter<'a> {
+    paint: &'a mut PaintDom,
+    physical_origin: Vec2,
+    inv_scale_factor: f32,
+}
+
+impl cosmic_text::Renderer for DecorationPainter<'_> {
+    fn rectangle(&mut self, x: i32, y: i32, w: u32, h: u32, color: cosmic_text::Color) {
+        let pos = (self.physical_origin + Vec2::new(x as f32, y as f32)) * self.inv_scale_factor;
+        let size = Vec2::new(w as f32, h as f32) * self.inv_scale_factor;
+
+        let mut rect = PaintRect::new(Rect::from_pos_size(pos, size));
+        rect.color = from_cosmic_color(color);
+        rect.add(self.paint);
+    }
+
+    fn glyph(&mut self, _physical_glyph: cosmic_text::PhysicalGlyph, _color: cosmic_text::Color) {}
+}
+
 fn paint_text(
     paint: &mut PaintDom,
     render: GlyphRender,
@@ -452,6 +574,9 @@ fn paint_text(
     ));
 
     if render.kind == Kind::Mask {
+        if color.a == 0 {
+            return;
+        }
         rect.color = color;
     } else {
         rect.color = Color::CLEAR;
