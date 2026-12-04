@@ -47,6 +47,9 @@ pub struct TextBox {
     /// Whether or not enter triggers a loss of focus and if shift would be needed to override that
     pub inline_edit: bool,
     pub multiline: bool,
+
+    /// Whether all text should be selected when the textbox gains focus
+    pub select_all_on_focus: bool,
 }
 
 auto_builders!(TextBox {
@@ -66,6 +69,8 @@ auto_builders!(TextBox {
 
     inline_edit: bool,
     multiline: bool,
+
+    select_all_on_focus: bool,
 });
 
 impl TextBox {
@@ -92,6 +97,8 @@ impl TextBox {
 
             inline_edit: true,
             multiline: false,
+
+            select_all_on_focus: false,
         }
     }
 
@@ -423,7 +430,13 @@ impl Widget for TextBoxWidget {
         match event {
             WidgetEvent::FocusChanged { focused, .. } => {
                 self.active = *focused;
-                if !focused {
+                if *focused {
+                    if self.props.select_all_on_focus {
+                        fonts.with_inner(|fonts| select_all(editor, &mut fonts.font_system));
+                        self.drag = DragState::None;
+                        self.scroll_changed.set(true);
+                    }
+                } else {
                     self.lost_focus = true;
                     editor.set_selection(cosmic_text::Selection::None);
                 }
@@ -691,18 +704,8 @@ impl Widget for TextBoxWidget {
                     }
 
                     KeyCode::KeyA if main_modifier(modifiers) => {
-                        fonts.with_inner(|fonts| {
-                            editor.action(
-                                &mut fonts.font_system,
-                                cosmic_text::Action::Motion(cosmic_text::Motion::BufferStart),
-                            );
-                            editor.set_selection(cosmic_text::Selection::Normal(editor.cursor()));
-                            editor.action(
-                                &mut fonts.font_system,
-                                cosmic_text::Action::Motion(cosmic_text::Motion::BufferEnd),
-                            );
-                            self.scroll_changed.set(true);
-                        });
+                        fonts.with_inner(|fonts| select_all(editor, &mut fonts.font_system));
+                        self.scroll_changed.set(true);
                     }
                     KeyCode::KeyX if main_modifier(modifiers) => {
                         let clipboard = ctx.dom.get_global_or_init(ClipboardHolder::default);
@@ -888,6 +891,21 @@ impl Widget for TextBoxWidget {
             _ => EventResponse::Bubble,
         }
     }
+}
+
+fn select_all(
+    editor: &mut cosmic_text::Editor<'static>,
+    font_system: &mut cosmic_text::FontSystem,
+) {
+    editor.action(
+        font_system,
+        cosmic_text::Action::Motion(cosmic_text::Motion::BufferStart),
+    );
+    editor.set_selection(cosmic_text::Selection::Normal(editor.cursor()));
+    editor.action(
+        font_system,
+        cosmic_text::Action::Motion(cosmic_text::Motion::BufferEnd),
+    );
 }
 
 /// Tells whether the set of modifiers contains the primary modifier, like ctrl
