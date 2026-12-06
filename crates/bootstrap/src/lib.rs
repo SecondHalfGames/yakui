@@ -1,7 +1,7 @@
 mod common;
 mod custom_texture;
 mod graphics;
-mod multisampling;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod with_sdl3;
 mod with_winit;
@@ -48,6 +48,7 @@ fn run(body: impl ExampleBody) {
         texture
     });
     let monkey_blurred = yak.add_texture(load_texture(MONKEY_BLURRED_PNG, TextureFilter::Linear));
+    let dog = yak.add_texture(load_texture(DOG_JPG, TextureFilter::Linear));
     let brown_inlay = yak.add_texture(load_texture(BROWN_INLAY_PNG, TextureFilter::Nearest));
 
     // Add a custom font for some of the examples.
@@ -63,6 +64,7 @@ fn run(body: impl ExampleBody) {
         monkey,
         monkey_transparent,
         monkey_blurred,
+        dog,
         brown_inlay,
         custom: None,
         commands: Vec::new(),

@@ -6,26 +6,33 @@ edition = "2024"
 
 [features]
 profile = ["profiling/profile-with-tracy", "tracy-client"]
+vulkan = ["dep:yakui-vulkan", "dep:ash", "dep:ash-window"]
+wgpu = ["dep:yakui-wgpu", "dep:wgpu"]
+default = ["wgpu"]
 
 [dependencies]
 yakui = { path = "../yakui" }
-yakui-wgpu = { path = "../yakui-wgpu" }
+yakui-wgpu = { path = "../yakui-wgpu", optional = true }
+yakui-vulkan = { path = "../yakui-vulkan", optional = true }
 yakui-winit = { path = "../yakui-winit" }
 
 env_logger.workspace = true
 log.workspace = true
 pollster.workspace = true
-image = { workspace = true, features = ["png"] }
+image = { workspace = true, features = ["jpeg", "png"] }
 
-wgpu.workspace = true
+wgpu = { workspace = true, optional = true }
+ash = { workspace = true, optional = true }
+ash-window = { workspace = true, optional = true }
 
 winit = { workspace = true, default-features = true }
+raw-window-handle.workspace = true
 
 profiling.workspace = true
 tracy-client = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { workspace = true, features = ["webgl"] }
+wgpu = { workspace = true, features = ["webgl"], optional = true }
 console_log = "1.0.0"
 console_error_panic_hook = "0.1.7"
 wasm-bindgen = "0.2.118"
@@ -36,6 +43,4 @@ web-time = "1.1.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 yakui-sdl3 = { path = "../yakui-sdl3" }
 
-sdl3 = { workspace = true, features = [
-    "raw-window-handle",
-] }
+sdl3 = { workspace = true, features = ["raw-window-handle"] }

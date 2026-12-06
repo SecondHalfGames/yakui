@@ -1,8 +1,8 @@
-const WIDTH: usize = 64;
-const HEIGHT: usize = 64;
-const BYTES_PER_ROW: usize = WIDTH * 4;
+pub const WIDTH: usize = 64;
+pub const HEIGHT: usize = 64;
+pub const BYTES_PER_ROW: usize = WIDTH * 4;
 
-pub fn generate(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+pub fn generate() -> Vec<u8> {
     let mut data = vec![0; WIDTH * HEIGHT * 4];
 
     for x in 0..WIDTH {
@@ -15,38 +15,5 @@ pub fn generate(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView
         }
     }
 
-    let size = wgpu::Extent3d {
-        width: WIDTH as u32,
-        height: HEIGHT as u32,
-        depth_or_array_layers: 1,
-    };
-
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("Custom Texture"),
-        size,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        view_formats: &[],
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-    });
-
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &data,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(BYTES_PER_ROW as u32),
-            rows_per_image: None,
-        },
-        size,
-    );
-
-    texture.create_view(&wgpu::TextureViewDescriptor::default())
+    data
 }
