@@ -16,7 +16,6 @@ env_logger.workspace = true
 log.workspace = true
 pollster.workspace = true
 image = { workspace = true, features = ["png"] }
-anyhow.workspace = true
 
 wgpu.workspace = true
 

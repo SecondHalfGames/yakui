@@ -12,7 +12,6 @@ pollster = "0.4.0"
 thunderdome = "0.6.1"
 smallvec = "1.15.1"
 image = { version = "0.25.10", default-features = false }
-anyhow = "1.0.102"
 insta = "1.47.2"
 
 wgpu = "30.0.0"
