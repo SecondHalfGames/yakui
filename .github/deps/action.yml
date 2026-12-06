@@ -3,10 +3,10 @@ description: Installs the dependencies necessary to build yakui on Linux.
 runs:
   using: composite
   steps:
-  - name: Install SDL3
-    shell: bash
-    # specify the version range so sdl3-sys doesn't fail CI.
-    # this should be updated when our sdl3 dependency is bumped in version.
-    run: |
-      sudo apt-get update
-      sudo apt-get satisfy "libsdl3-dev (>=3.2.0 <=3.4.22)" -y
+    - name: Install SDL3
+      shell: bash
+      # specify the version range so sdl3-sys doesn't fail CI.
+      # this should be updated when our sdl3 dependency is bumped in version.
+      run: |
+        sudo apt-get update
+        sudo apt-get satisfy "libsdl3-dev (>=3.2.0 <=3.4.22)" -y

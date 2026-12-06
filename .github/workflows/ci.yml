@@ -3,11 +3,11 @@ name: CI
 on:
   push:
     branches:
-    - main
+      - main
 
   pull_request:
     branches:
-    - main
+      - main
 
 jobs:
   build:
@@ -24,43 +24,43 @@ jobs:
     name: ${{ matrix.label }}
 
     steps:
-    - uses: actions/checkout@v3
-    
-    - name: Install dependencies via apt-get
-      uses: ./.github/deps
+      - uses: actions/checkout@v3
 
-    - name: Install Rust
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: ${{ matrix.rust_version }}
-        override: true
-        profile: minimal
+      - name: Install dependencies via apt-get
+        uses: ./.github/deps
 
-    - name: Build
-      run: cargo build --all-targets --verbose ${{ matrix.flags }}
+      - name: Install Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: ${{ matrix.rust_version }}
+          override: true
+          profile: minimal
 
-    - name: Run tests
-      run: cargo test --verbose ${{ matrix.flags }}
+      - name: Build
+        run: cargo build --all-targets --verbose ${{ matrix.flags }}
+
+      - name: Run tests
+        run: cargo test --verbose ${{ matrix.flags }}
 
   lint:
     runs-on: ubuntu-latest
     name: Rustfmt and Clippy
 
     steps:
-    - uses: actions/checkout@v3
+      - uses: actions/checkout@v3
 
-    - name: Install dependencies via apt-get
-      uses: ./.github/deps
+      - name: Install dependencies via apt-get
+        uses: ./.github/deps
 
-    - name: Install Rust
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        override: true
-        components: rustfmt, clippy
+      - name: Install Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          override: true
+          components: rustfmt, clippy
 
-    - name: Rustfmt
-      run: cargo fmt -- --check
+      - name: Rustfmt
+        run: cargo fmt -- --check
 
-    - name: Clippy
-      run: cargo clippy --all-features
+      - name: Clippy
+        run: cargo clippy --all-features
