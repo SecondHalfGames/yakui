@@ -2,11 +2,6 @@ name: Install dependencies via apt-get
 runs:
   using: composite
   steps:
-  - name: SDL2
-    uses: awalsh128/cache-apt-pkgs-action@latest
-    with:
-      packages: libsdl2-dev
-      version: 2.0
   - name: SDL3
     uses: awalsh128/cache-apt-pkgs-action@latest
     with:
