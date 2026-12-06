@@ -19,6 +19,8 @@ wgpu = "30.0.0"
 ash = { version = "0.38.0", default-features = false, features = ["std"] }
 ash-window = "0.13.0"
 
+# remember to update the version pin in .github/deps/action.yml
+# the version range can be found in the documentation of `sdl3-sys`
 sdl3 = "0.22.0"
 winit = { version = "0.30.13", default-features = false }
 raw-window-handle = "0.6.2"
