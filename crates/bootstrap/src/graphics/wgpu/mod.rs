@@ -1,9 +1,9 @@
+pub mod multisampling;
+
 use wgpu::CurrentSurfaceTexture;
 use wgpu::rwh::{HasDisplayHandle, HasWindowHandle};
 
-use yakui::UVec2;
-
-use crate::multisampling::Multisampling;
+use yakui::{Color, UVec2};
 
 /// A helper for setting up rendering with winit and wgpu
 pub struct Graphics {
@@ -15,9 +15,9 @@ pub struct Graphics {
     surface_config: wgpu::SurfaceConfiguration,
     size: UVec2,
     sample_count: u32,
-    multisampling: Multisampling,
+    multisampling: multisampling::Multisampling,
 
-    pub renderer: yakui_wgpu::YakuiWgpu,
+    pub yakui_wgpu: yakui_wgpu::YakuiWgpu,
     wgpu_buffers: yakui_wgpu::Buffers,
 }
 
@@ -27,6 +27,8 @@ impl Graphics {
         mut size: UVec2,
         sample_count: u32,
     ) -> Self {
+        println!("Using wgpu backend.");
+
         // FIXME: On web, we're receiving (0, 0) as the initial size of the
         // window, which makes wgpu upset. If we hit that case, let's just make
         // up a size and let it get fixed later.
@@ -84,8 +86,8 @@ impl Graphics {
 
         // yakui_wgpu takes paint output from yakui and renders it for us using
         // wgpu.
-        let renderer = yakui_wgpu::YakuiWgpu::new(device.clone(), queue.clone());
-        let wgpu_buffers = renderer.buffers();
+        let yakui_wgpu = yakui_wgpu::YakuiWgpu::new(device.clone(), queue.clone());
+        let wgpu_buffers = yakui_wgpu.buffers();
 
         Self {
             device,
@@ -96,9 +98,9 @@ impl Graphics {
             surface_config,
             size,
             sample_count,
-            multisampling: Multisampling::new(),
+            multisampling: multisampling::Multisampling::new(),
 
-            renderer,
+            yakui_wgpu,
             wgpu_buffers,
         }
     }
@@ -113,7 +115,7 @@ impl Graphics {
     }
 
     #[profiling::function]
-    pub fn paint(&mut self, yak: &mut yakui::Yakui, bg: wgpu::Color) {
+    pub fn paint(&mut self, yak: &mut yakui::Yakui, bg: Color) {
         let output = match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(output) | CurrentSurfaceTexture::Suboptimal(output) => {
                 output
@@ -147,7 +149,15 @@ impl Graphics {
                     depth_slice: None,
                     resolve_target: surface.resolve_target,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(bg),
+                        load: wgpu::LoadOp::Clear({
+                            let bg = bg.to_linear();
+                            wgpu::Color {
+                                r: bg.x as _,
+                                g: bg.y as _,
+                                b: bg.z as _,
+                                a: bg.w as _,
+                            }
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -157,7 +167,7 @@ impl Graphics {
 
         let clear = encoder.finish();
 
-        let paint_yak = self.renderer.paint(yak, &mut self.wgpu_buffers, surface);
+        let paint_yak = self.yakui_wgpu.paint(yak, &mut self.wgpu_buffers, surface);
 
         self.queue.submit([clear, paint_yak]);
         self.queue.present(output);

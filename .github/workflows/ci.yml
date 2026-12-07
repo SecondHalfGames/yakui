@@ -39,8 +39,12 @@ jobs:
       - name: Build
         run: cargo build --all-targets --verbose ${{ matrix.flags }}
 
-      - name: Run tests
-        run: cargo test --verbose ${{ matrix.flags }}
+      - parallel:
+          - name: Run tests (wgpu)
+            run: cargo test --verbose ${{ matrix.flags }} --features bootstrap/wgpu
+
+          - name: Run tests (Vulkan)
+            run: cargo test --verbose ${{ matrix.flags }} --features bootstrap/vulkan
 
   lint:
     runs-on: ubuntu-latest

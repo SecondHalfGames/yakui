@@ -12,9 +12,10 @@ use winit::{
 use yakui::{Rect, UVec2, Vec2, Yakui};
 use yakui_winit::YakuiWinit;
 
+use crate::custom_texture;
 use crate::{
-    ExampleBody, ExampleState, custom_texture, get_inset_override, get_sample_count,
-    get_scale_override, graphics::Graphics,
+    ExampleBody, ExampleState, get_inset_override, get_sample_count, get_scale_override,
+    graphics::Graphics,
 };
 
 pub fn run<T: ExampleBody>(yak: Yakui, state: ExampleState, title: String, body: T) {
@@ -102,13 +103,80 @@ impl<T: ExampleBody> ApplicationHandler for App<T> {
             yak_window.set_automatic_viewport(false);
         }
 
-        let custom = graphics.renderer.add_texture(
-            custom_texture::generate(&graphics.device, &graphics.queue),
-            wgpu::FilterMode::Nearest,
-            wgpu::FilterMode::Nearest,
-            wgpu::MipmapFilterMode::Nearest,
-            wgpu::AddressMode::ClampToEdge,
-        );
+        let custom = {
+            let data = custom_texture::generate();
+
+            cfg_select! {
+                feature = "vulkan" => {
+                    use ash::vk;
+
+                    let vulkan_context = yakui_vulkan::VulkanContext::new(
+                        &graphics.device,
+                        graphics.present_queue,
+                        graphics.device_memory_properties,
+                        graphics.device_properties,
+                    );
+
+                    graphics.yakui_vulkan.create_user_texture(
+                        &vulkan_context,
+                        yakui_vulkan::VulkanTextureCreateInfo::new(
+                            data,
+                            vk::Format::R8G8B8A8_UNORM,
+                            vk::Extent2D {
+                                width: custom_texture::WIDTH as _,
+                                height: custom_texture::HEIGHT as _,
+                            },
+                            vk::Filter::NEAREST,
+                            vk::Filter::NEAREST,
+                            vk::SamplerAddressMode::CLAMP_TO_EDGE,
+                        ),
+                    )
+                }
+                feature = "wgpu" => {
+                    let size = wgpu::Extent3d {
+                        width: custom_texture::WIDTH as _,
+                        height: custom_texture::HEIGHT as _,
+                        depth_or_array_layers: 1,
+                    };
+
+                    let texture = graphics.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Custom Texture"),
+                        size,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        view_formats: &[],
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    });
+
+                    graphics.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        &data,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(custom_texture::BYTES_PER_ROW as u32),
+                            rows_per_image: None,
+                        },
+                        size,
+                    );
+
+                    graphics.yakui_wgpu.add_texture(
+                        texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                        wgpu::FilterMode::Nearest,
+                        wgpu::FilterMode::Nearest,
+                        wgpu::MipmapFilterMode::Nearest,
+                        wgpu::AddressMode::ClampToEdge,
+                    )
+                }
+            }
+        };
+
         self.state.custom = Some(custom);
 
         self.window = Some(window);
@@ -162,15 +230,7 @@ impl<T: ExampleBody> ApplicationHandler for App<T> {
                 // access to the underlying PaintDom, which holds all the state
                 // about how to paint widgets.
                 if let Some(graphics) = self.graphics.as_mut() {
-                    graphics.paint(&mut self.yak, {
-                        let bg = yakui::colors::BACKGROUND_1.to_linear();
-                        wgpu::Color {
-                            r: bg.x.into(),
-                            g: bg.y.into(),
-                            b: bg.z.into(),
-                            a: 1.0,
-                        }
-                    });
+                    graphics.paint(&mut self.yak, yakui::colors::BACKGROUND_1);
                 }
 
                 profiling::finish_frame!();

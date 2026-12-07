@@ -12,6 +12,7 @@ pub const OPENMOJI: &[u8] = include_bytes!("../assets/OpenMoji-color-glyf_colr_0
 
 pub const MONKEY_PNG: &[u8] = include_bytes!("../assets/monkey.png");
 pub const MONKEY_BLURRED_PNG: &[u8] = include_bytes!("../assets/monkey-blurred.png");
+pub const DOG_JPG: &[u8] = include_bytes!("../assets/dog.jpg");
 pub const BROWN_INLAY_PNG: &[u8] = include_bytes!("../assets/brown_inlay.png");
 
 /// This is the state that we provide to each demo.
@@ -28,11 +29,12 @@ pub struct ExampleState {
     pub monkey: ManagedTextureId,
     pub monkey_transparent: ManagedTextureId,
     pub monkey_blurred: ManagedTextureId,
+    pub dog: ManagedTextureId,
     pub brown_inlay: ManagedTextureId,
 
     /// `TextureId` represents either a managed texture or a texture owned by
     /// the renderer. This image is generated in `custom_texture.rs` and
-    /// uploaded with wgpu directly.
+    /// uploaded with the rendering backend directly.
     pub custom: Option<TextureId>,
 
     /// Deferred commands to run on the yakui state after the current frame

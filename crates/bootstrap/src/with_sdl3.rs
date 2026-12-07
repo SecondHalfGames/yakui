@@ -63,15 +63,7 @@ pub fn run<T: ExampleBody>(mut yak: Yakui, mut state: ExampleState, title: Strin
 
         yak_window.update(&window, &mut yak);
 
-        graphics.paint(&mut yak, {
-            let bg = yakui::colors::BACKGROUND_1.to_linear();
-            wgpu::Color {
-                r: bg.x.into(),
-                g: bg.y.into(),
-                b: bg.z.into(),
-                a: 1.0,
-            }
-        });
+        graphics.paint(&mut yak, yakui::colors::BACKGROUND_1);
 
         profiling::finish_frame!();
     }

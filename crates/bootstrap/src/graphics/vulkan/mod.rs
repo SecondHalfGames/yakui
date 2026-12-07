@@ -1,249 +1,17 @@
 use ash::vk;
-use yakui::geometry::{UVec2, Vec2};
-use yakui::style::TextStyle;
-use yakui_vulkan::*;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use yakui::{Color, UVec2};
 
-use winit::{
-    event::{ElementState, Event, KeyEvent, WindowEvent},
-    event_loop::ControlFlow,
-    keyboard::{KeyCode, PhysicalKey},
-};
-use yakui::image;
-
-const MONKEY_PNG: &[u8] = include_bytes!("../../bootstrap/assets/monkey.png");
-const DOG_JPG: &[u8] = include_bytes!("../assets/dog.jpg");
-
-#[derive(Debug, Clone)]
-struct GuiState {
-    monkey: yakui::ManagedTextureId,
-    dog: yakui::TextureId,
-    which_image: WhichImage,
-}
-
-#[derive(Debug, Clone)]
-enum WhichImage {
-    Monkey,
-    Dog,
-}
-
-/// Simple smoke test to make sure render screen properly pixel Vulkan.
-fn main() {
-    use winit::dpi::PhysicalSize;
-
-    let (width, height) = (500, 500);
-    let (event_loop, window) = init_winit(width, height);
-    let mut vulkan_test = VulkanTest::new(width, height, &window);
-
-    let mut yak = yakui::Yakui::new();
-    yak.set_surface_size([width as f32, height as f32].into());
-    yak.set_unscaled_viewport(yakui_core::geometry::Rect::from_pos_size(
-        Default::default(),
-        [width as f32, height as f32].into(),
-    ));
-
-    let (mut yakui_vulkan, mut gui_state) = {
-        let vulkan_context = VulkanContext::new(
-            &vulkan_test.device,
-            vulkan_test.present_queue,
-            vulkan_test.device_memory_properties,
-            vulkan_test.device_properties,
-        );
-        let options = yakui_vulkan::Options {
-            render_pass: vulkan_test.render_pass,
-            ..Default::default()
-        };
-        let mut yakui_vulkan = YakuiVulkan::new(&vulkan_context, options);
-        yakui_vulkan.set_paint_limits(&vulkan_context, &mut yak);
-        // Prepare for one frame in flight
-        yakui_vulkan.transfers_submitted();
-        let gui_state = GuiState {
-            monkey: yak.add_texture(create_yakui_texture(
-                MONKEY_PNG,
-                yakui::paint::TextureFilter::Linear,
-            )),
-            dog: yakui_vulkan.create_user_texture(
-                &vulkan_context,
-                create_vulkan_texture_info(DOG_JPG, vk::Filter::LINEAR),
-            ),
-            which_image: WhichImage::Monkey,
-        };
-        (yakui_vulkan, gui_state)
-    };
-
-    let mut winit_initializing = true;
-
-    event_loop.set_control_flow(ControlFlow::Poll);
-    #[allow(deprecated)] // winit!! :shakes-fist:
-    let _ = event_loop.run(|event, event_loop| match event {
-        Event::WindowEvent {
-            event:
-                WindowEvent::CloseRequested
-                | WindowEvent::KeyboardInput {
-                    event:
-                        KeyEvent {
-                            state: ElementState::Pressed,
-                            physical_key: PhysicalKey::Code(KeyCode::Escape),
-                            ..
-                        },
-                    ..
-                },
-            ..
-        } => event_loop.exit(),
-
-        Event::NewEvents(cause) => {
-            winit_initializing = cause == winit::event::StartCause::Init;
-        }
-
-        Event::AboutToWait => {
-            let vulkan_context = VulkanContext::new(
-                &vulkan_test.device,
-                vulkan_test.present_queue,
-                vulkan_test.device_memory_properties,
-                vulkan_test.device_properties,
-            );
-
-            yak.start();
-            gui(&gui_state);
-            yak.finish();
-
-            let paint = yak.paint();
-
-            let index = vulkan_test.cmd_begin();
-            unsafe {
-                yakui_vulkan.transfers_finished(&vulkan_context);
-                yakui_vulkan.transfer(paint, &vulkan_context, vulkan_test.draw_command_buffer);
-            }
-            vulkan_test.render_begin(index);
-            unsafe {
-                yakui_vulkan.paint(
-                    paint,
-                    &vulkan_context,
-                    vulkan_test.draw_command_buffer,
-                    vulkan_test.swapchain_info.surface_resolution,
-                );
-            }
-            vulkan_test.render_end(index);
-            yakui_vulkan.transfers_submitted();
-        }
-        Event::WindowEvent {
-            event: WindowEvent::Resized(size),
-            ..
-        } => {
-            if winit_initializing {
-                println!("Ignoring resize during init!");
-            } else {
-                let PhysicalSize { width, height } = size;
-                vulkan_test.resized(width, height);
-                yak.set_surface_size([width as f32, height as f32].into());
-                yak.set_unscaled_viewport(yakui_core::geometry::Rect::from_pos_size(
-                    Default::default(),
-                    [width as f32, height as f32].into(),
-                ));
-            }
-        }
-        Event::WindowEvent {
-            event: WindowEvent::ScaleFactorChanged { scale_factor, .. },
-            ..
-        } => yak.set_scale_factor(scale_factor as _),
-        Event::WindowEvent {
-            event:
-                WindowEvent::KeyboardInput {
-                    event:
-                        KeyEvent {
-                            state: ElementState::Released,
-                            physical_key: PhysicalKey::Code(KeyCode::KeyA),
-                            ..
-                        },
-                    ..
-                },
-            ..
-        } => {
-            gui_state.which_image = match &gui_state.which_image {
-                WhichImage::Monkey => WhichImage::Dog,
-                WhichImage::Dog => WhichImage::Monkey,
-            }
-        }
-        _ => (),
-    });
-
-    unsafe {
-        yakui_vulkan.cleanup(&vulkan_test.device);
-    }
-}
-
-fn create_vulkan_texture_info(
-    compressed_image_bytes: &[u8],
-    filter: vk::Filter,
-) -> VulkanTextureCreateInfo<Vec<u8>> {
-    let image = image::load_from_memory(compressed_image_bytes)
-        .unwrap()
-        .into_rgba8();
-    let resolution = vk::Extent2D {
-        width: image.width(),
-        height: image.height(),
-    };
-
-    VulkanTextureCreateInfo::new(
-        image.into_raw(),
-        vk::Format::R8G8B8A8_UNORM,
-        resolution,
-        filter,
-        filter,
-        vk::SamplerAddressMode::CLAMP_TO_EDGE,
-    )
-}
-
-fn create_yakui_texture(
-    compressed_image_bytes: &[u8],
-    filter: yakui::paint::TextureFilter,
-) -> yakui::paint::Texture {
-    let image = image::load_from_memory(compressed_image_bytes)
-        .unwrap()
-        .into_rgba8();
-    let size = UVec2::new(image.width(), image.height());
-
-    let mut texture = yakui::paint::Texture::new(
-        yakui::paint::TextureFormat::Rgba8Srgb,
-        size,
-        image.into_raw(),
-    );
-    texture.mag_filter = filter;
-    texture
-}
-
-fn gui(gui_state: &GuiState) {
-    use yakui::{Color, column, label, row, text, widgets::Text};
-    let (animal, texture): (&'static str, yakui::TextureId) = match gui_state.which_image {
-        WhichImage::Monkey => ("monkye", gui_state.monkey.into()),
-        WhichImage::Dog => ("dog haha good boy", gui_state.dog),
-    };
-    column(|| {
-        row(|| {
-            label("Hello, world!");
-
-            Text::with_style(
-                "colored text!",
-                TextStyle::label().font_size(48.0).color(Color::RED),
-            )
-            .show();
-        });
-
-        text(96.0, format!("look it is a {animal}"));
-
-        image(texture, Vec2::new(400.0, 400.0));
-    });
-}
-
-struct VulkanTest {
+pub struct Graphics {
     _entry: ash::Entry,
-    device: ash::Device,
+    pub device: ash::Device,
     physical_device: vk::PhysicalDevice,
     instance: ash::Instance,
     surface_loader: ash::khr::surface::Instance,
-    device_memory_properties: vk::PhysicalDeviceMemoryProperties,
-    device_properties: vk::PhysicalDeviceProperties,
+    pub device_memory_properties: vk::PhysicalDeviceMemoryProperties,
+    pub device_properties: vk::PhysicalDeviceProperties,
 
-    present_queue: vk::Queue,
+    pub present_queue: vk::Queue,
 
     surface: vk::SurfaceKHR,
     swapchain_info: SwapchainInfo,
@@ -262,13 +30,27 @@ struct VulkanTest {
 
     draw_commands_reuse_fence: vk::Fence,
     setup_commands_reuse_fence: vk::Fence,
+
+    pub yakui_vulkan: yakui_vulkan::YakuiVulkan,
 }
 
-impl VulkanTest {
+impl Graphics {
     /// Bring up all the Vulkan pomp and ceremony required to render things.
     /// Vulkan Broadly lifted from: https://github.com/ash-rs/ash/blob/0.37.2/examples/src/lib.rs
-    pub fn new(window_width: u32, window_height: u32, window: &winit::window::Window) -> Self {
-        use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+    ///
+    /// `async` to match signature with [`wgpu::Graphics::new`](crate::graphics::wgpu::Graphics::new).
+    pub async fn new<T: HasDisplayHandle + HasWindowHandle>(
+        window: &T,
+        size: UVec2,
+        sample_count: u32,
+    ) -> Self {
+        println!("Using Vulkan backend.");
+
+        if sample_count > 1 {
+            println!(
+                "Notice: sample_count is set to {sample_count}; Vulkan backend doesn't implement multisampling antialiasing yet!"
+            );
+        }
 
         let entry = unsafe { ash::Entry::load().expect("failed to load Vulkan") };
         let app_name = c"Yakui Vulkan Test";
@@ -381,10 +163,9 @@ impl VulkanTest {
         };
 
         let present_queue = unsafe { device.get_device_queue(queue_family_index, 0) };
-        let surface_format = unsafe {
-            surface_loader
-                .get_physical_device_surface_formats(physical_device, surface)
-                .unwrap()[0]
+        let surface_format = vk::SurfaceFormatKHR {
+            format: vk::Format::B8G8R8A8_SRGB,
+            color_space: vk::ColorSpaceKHR::SRGB_NONLINEAR,
         };
 
         let surface_capabilities = unsafe {
@@ -400,8 +181,8 @@ impl VulkanTest {
         }
         let surface_resolution = match surface_capabilities.current_extent.width {
             u32::MAX => vk::Extent2D {
-                width: window_width,
-                height: window_height,
+                width: size.x,
+                height: size.y,
             },
             _ => surface_capabilities.current_extent,
         };
@@ -522,6 +303,27 @@ impl VulkanTest {
 
         let device_properties = unsafe { instance.get_physical_device_properties(physical_device) };
 
+        let vulkan_context = yakui_vulkan::VulkanContext::new(
+            &device,
+            present_queue,
+            device_memory_properties,
+            device_properties,
+        );
+
+        let yakui_vulkan = {
+            let mut yakui_vulkan = yakui_vulkan::YakuiVulkan::new(
+                &vulkan_context,
+                yakui_vulkan::Options {
+                    render_pass,
+                    ..Default::default()
+                },
+            );
+            // Prepare for one frame in flight
+            yakui_vulkan.transfers_submitted();
+
+            yakui_vulkan
+        };
+
         Self {
             device,
             physical_device,
@@ -543,10 +345,12 @@ impl VulkanTest {
             rendering_complete_semaphore,
             draw_commands_reuse_fence,
             setup_commands_reuse_fence,
+
+            yakui_vulkan,
         }
     }
 
-    pub fn resized(&mut self, window_width: u32, window_height: u32) {
+    pub fn resize(&mut self, new_size: UVec2) {
         unsafe {
             self.device.device_wait_idle().unwrap();
             let surface_capabilities = self
@@ -555,8 +359,8 @@ impl VulkanTest {
                 .unwrap();
             let surface_resolution = match surface_capabilities.current_extent.width {
                 u32::MAX => vk::Extent2D {
-                    width: window_width,
-                    height: window_height,
+                    width: new_size.x,
+                    height: new_size.y,
                 },
                 _ => surface_capabilities.current_extent,
             };
@@ -592,7 +396,7 @@ impl VulkanTest {
         }
     }
 
-    pub fn cmd_begin(&self) -> u32 {
+    fn cmd_begin(&self) -> u32 {
         let (present_index, _) = unsafe {
             self.swapchain_info
                 .swapchain_loader
@@ -634,13 +438,13 @@ impl VulkanTest {
         present_index
     }
 
-    pub fn render_begin(&self, present_index: u32) -> u32 {
+    fn render_begin(&self, present_index: u32, bg: Color) -> u32 {
         let device = &self.device;
         unsafe {
             let clear_values = [
                 vk::ClearValue {
                     color: vk::ClearColorValue {
-                        float32: [0.0, 0.0, 0.0, 0.0],
+                        float32: bg.to_linear().to_array(),
                     },
                 },
                 vk::ClearValue {
@@ -680,7 +484,7 @@ impl VulkanTest {
         present_index
     }
 
-    pub fn render_end(&self, present_index: u32) {
+    fn render_end(&self, present_index: u32) {
         let device = &self.device;
         unsafe {
             device.cmd_end_render_pass(self.draw_command_buffer);
@@ -716,28 +520,37 @@ impl VulkanTest {
             }
         };
     }
-}
 
-fn init_winit(
-    window_width: u32,
-    window_height: u32,
-) -> (winit::event_loop::EventLoop<()>, winit::window::Window) {
-    use winit::{event_loop::EventLoop, window::Window};
+    #[profiling::function]
+    pub fn paint(&mut self, yak: &mut yakui::Yakui, bg: Color) {
+        let vulkan_context = yakui_vulkan::VulkanContext::new(
+            &self.device,
+            self.present_queue,
+            self.device_memory_properties,
+            self.device_properties,
+        );
+        self.yakui_vulkan.set_paint_limits(&vulkan_context, yak);
 
-    let event_loop = EventLoop::new().unwrap();
+        let paint = yak.paint();
 
-    #[allow(deprecated)]
-    let window = event_loop
-        .create_window(
-            Window::default_attributes()
-                .with_title("Yakui Vulkan - Test")
-                .with_inner_size(winit::dpi::LogicalSize::new(
-                    f64::from(window_width),
-                    f64::from(window_height),
-                )),
-        )
-        .unwrap();
-    (event_loop, window)
+        let index = self.cmd_begin();
+        unsafe {
+            self.yakui_vulkan.transfers_finished(&vulkan_context);
+            self.yakui_vulkan
+                .transfer(paint, &vulkan_context, self.draw_command_buffer);
+        }
+        self.render_begin(index, bg);
+        unsafe {
+            self.yakui_vulkan.paint(
+                paint,
+                &vulkan_context,
+                self.draw_command_buffer,
+                self.swapchain_info.surface_resolution,
+            );
+        }
+        self.render_end(index);
+        self.yakui_vulkan.transfers_submitted();
+    }
 }
 
 fn create_swapchain(
@@ -806,7 +619,7 @@ fn create_swapchain(
     (swapchain, present_image_views)
 }
 
-impl Drop for VulkanTest {
+impl Drop for Graphics {
     fn drop(&mut self) {
         unsafe {
             self.device.device_wait_idle().unwrap();
