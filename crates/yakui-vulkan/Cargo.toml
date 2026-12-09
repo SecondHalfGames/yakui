@@ -16,8 +16,14 @@ ash.workspace = true
 
 [dev-dependencies]
 yakui = { path = "../yakui", version = "0.3.0" }
+yakui-winit = { path = "../yakui-winit", version = "0.3.0" }
 
 ash = { workspace = true, features = ["loaded"] }
 ash-window.workspace = true
 
 winit.workspace = true
+raw-window-handle.workspace = true
+
+pollster.workspace = true
+
+profiling.workspace = true
