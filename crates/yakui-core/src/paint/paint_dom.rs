@@ -46,6 +46,10 @@ pub struct PaintDom {
 pub struct Textures {
     storage: Arena<Texture>,
     texture_edits: HashMap<ManagedTextureId, TextureChange>,
+
+    /// Represents the number of edits made to the texture set so far, which a
+    /// graphics backend can track to know if they're up-to-date on textures.
+    generation: u32,
 }
 
 impl Textures {
@@ -56,6 +60,7 @@ impl Textures {
 
         let id = ManagedTextureId::new(texture);
         self.texture_edits.insert(id, TextureChange::Added);
+        self.bump_generation();
         id
     }
 
@@ -63,6 +68,7 @@ impl Textures {
     pub fn remove(&mut self, id: ManagedTextureId) {
         self.storage.remove(id.index());
         self.texture_edits.insert(id, TextureChange::Removed);
+        self.bump_generation();
     }
 
     /// Retrieve a texture by its ID, if it exists.
@@ -78,6 +84,7 @@ impl Textures {
     /// Mark a texture as modified so that changes can be detected.
     pub fn mark_modified(&mut self, id: ManagedTextureId) {
         self.texture_edits.insert(id, TextureChange::Modified);
+        self.bump_generation();
     }
 
     /// Returns an iterator over all textures known to the Paint DOM.
@@ -94,6 +101,16 @@ impl Textures {
     /// related to textures.
     pub fn edits(&self) -> impl Iterator<Item = (ManagedTextureId, TextureChange)> + '_ {
         self.texture_edits.iter().map(|(&id, &edit)| (id, edit))
+    }
+
+    /// Tells the current "generation number" of the texture set. When this
+    /// value changed, there are textures that have changed.
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
+    fn bump_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
     }
 }
 
