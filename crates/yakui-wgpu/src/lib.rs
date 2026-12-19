@@ -114,7 +114,7 @@ impl YakuiWgpu {
             immediate_size: 0,
         });
 
-        let main_pipeline = PipelineCache::new(pipeline_layout);
+        let main_pipeline = PipelineCache::new(pipeline_layout, Box::new(make_main_pipeline));
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("yakui Text Pipeline Layout"),
@@ -122,7 +122,7 @@ impl YakuiWgpu {
             immediate_size: 0,
         });
 
-        let text_pipeline = PipelineCache::new(pipeline_layout);
+        let text_pipeline = PipelineCache::new(pipeline_layout, Box::new(make_text_pipeline));
 
         let samplers = Samplers::new(&device);
 
@@ -343,24 +343,18 @@ impl YakuiWgpu {
 
             let mut last_clip = None;
 
-            let main_pipeline = self.main_pipeline.get(
-                &self.device,
-                surface.format,
-                surface.sample_count,
-                make_main_pipeline,
-            );
+            let main_pipeline =
+                self.main_pipeline
+                    .get(&self.device, surface.format, surface.sample_count);
 
-            let text_pipeline = self.text_pipeline.get(
-                &self.device,
-                surface.format,
-                surface.sample_count,
-                make_text_pipeline,
-            );
+            let text_pipeline =
+                self.text_pipeline
+                    .get(&self.device, surface.format, surface.sample_count);
 
             for command in commands {
                 match command.pipeline {
-                    Pipeline::Main => render_pass.set_pipeline(main_pipeline),
-                    Pipeline::Text => render_pass.set_pipeline(text_pipeline),
+                    Pipeline::Main => render_pass.set_pipeline(&main_pipeline),
+                    Pipeline::Text => render_pass.set_pipeline(&text_pipeline),
                 }
 
                 if command.clip != last_clip {

@@ -1,50 +1,48 @@
+use std::collections::HashMap;
+
+type PipelineConstructor = Box<
+    dyn Fn(&wgpu::Device, &wgpu::PipelineLayout, wgpu::TextureFormat, u32) -> wgpu::RenderPipeline,
+>;
+
 pub struct PipelineCache {
     layout: wgpu::PipelineLayout,
-    current: Option<Cached>,
+    storage: HashMap<CacheKey, wgpu::RenderPipeline>,
+    constructor: PipelineConstructor,
 }
 
-struct Cached {
-    pipeline: wgpu::RenderPipeline,
-    format: wgpu::TextureFormat,
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CacheKey {
+    surface_format: wgpu::TextureFormat,
     samples: u32,
 }
 
 impl PipelineCache {
-    pub fn new(layout: wgpu::PipelineLayout) -> Self {
+    pub fn new(layout: wgpu::PipelineLayout, constructor: PipelineConstructor) -> Self {
         Self {
             layout,
-            current: None,
+            storage: Default::default(),
+            constructor,
         }
     }
 
-    pub fn get<'a, F>(
-        &'a mut self,
+    pub fn get(
+        &mut self,
         device: &wgpu::Device,
-        format: wgpu::TextureFormat,
+        surface_format: wgpu::TextureFormat,
         samples: u32,
-        init: F,
-    ) -> &'a wgpu::RenderPipeline
-    where
-        F: FnOnce(
-            &wgpu::Device,
-            &wgpu::PipelineLayout,
-            wgpu::TextureFormat,
-            u32,
-        ) -> wgpu::RenderPipeline,
-    {
-        match &mut self.current {
-            Some(existing) if existing.format == format && existing.samples == samples => (),
-            _ => {
-                let pipeline = init(device, &self.layout, format, samples);
+    ) -> wgpu::RenderPipeline {
+        let key = CacheKey {
+            surface_format,
+            samples,
+        };
 
-                self.current = Some(Cached {
-                    pipeline,
-                    format,
-                    samples,
-                });
-            }
+        if let Some(existing) = self.storage.get(&key).cloned() {
+            return existing;
         }
 
-        &self.current.as_ref().unwrap().pipeline
+        let pipeline = (self.constructor)(device, &self.layout, surface_format, samples);
+        self.storage.insert(key, pipeline.clone());
+
+        pipeline
     }
 }
