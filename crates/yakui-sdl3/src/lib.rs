@@ -1,9 +1,11 @@
 mod keys;
 
+use std::collections::HashMap;
+
 use sdl3::VideoSubsystem;
 use sdl3::event::{Event as SdlEvent, WindowEvent};
 use sdl3::keyboard::TextInputUtil;
-use sdl3::mouse::{MouseButton as SdlMouseButton, SystemCursor};
+use sdl3::mouse::{Cursor, MouseButton as SdlMouseButton, SystemCursor};
 use sdl3::video::Window;
 use yakui_core::event::Event;
 use yakui_core::geometry::{Rect, UVec2, Vec2};
@@ -14,6 +16,9 @@ use self::keys::{from_sdl_modifiers, from_sdl_scancode};
 pub struct YakuiSdl3 {
     init: Option<InitState>,
     text_input: TextInputUtil,
+    auto_cursor: bool,
+    cursors: HashMap<SystemCursor, Cursor>,
+    cursor: Option<SystemCursor>,
 }
 
 struct InitState {
@@ -31,10 +36,34 @@ impl YakuiSdl3 {
         Self {
             init: Some(InitState { size, scale }),
             text_input,
+            auto_cursor: true,
+            cursors: HashMap::new(),
+            cursor: None,
+        }
+    }
+
+    /// Configure whether the mouse cursor requested by yakui widgets, like the
+    /// text cursor over a textbox, should be applied to the window
+    /// automatically. Disable this to apply it yourself.
+    pub fn set_automatic_cursor(&mut self, enabled: bool) {
+        self.auto_cursor = enabled;
+        if !enabled {
+            self.cursor = None;
         }
     }
 
     pub fn update(&mut self, window: &Window, state: &mut yakui_core::Yakui) {
+        if self.auto_cursor {
+            let cursor = to_system_cursor(state.cursor_icon().unwrap_or(CursorIcon::Default));
+            if self.cursor != Some(cursor) {
+                self.cursors
+                    .entry(cursor)
+                    .or_insert_with(|| Cursor::from_system(cursor).unwrap())
+                    .set();
+                self.cursor = Some(cursor);
+            }
+        }
+
         let current_value = self.text_input.is_active(window);
         let new_value = state.text_input_enabled();
         match (new_value, current_value) {
