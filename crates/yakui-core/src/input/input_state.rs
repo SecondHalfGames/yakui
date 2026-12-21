@@ -13,7 +13,7 @@ use crate::navigation::{NavDirection, NavigationKey, navigate};
 use crate::widget::{EventContext, FocusPolicy};
 
 use super::mouse::MouseButton;
-use super::{KeyCode, Modifiers};
+use super::{CursorIcon, KeyCode, Modifiers};
 
 /// Holds yakui's input state, like cursor position, hovered, and focused
 /// widgets.
@@ -51,6 +51,9 @@ pub struct InputState {
 
     /// If there's a text input active with a cursor, this will be set and forwarded to the window.
     text_cursor: Cell<Option<(Rect, i32)>>,
+
+    /// The mouse cursor icon requested by a widget this frame, if any.
+    cursor_icon: Cell<Option<CursorIcon>>,
 }
 
 #[derive(Debug)]
@@ -137,6 +140,7 @@ impl InputState {
             navigation_enabled: Cell::new(true),
             navigation_keys: RefCell::new(NavigationKey::DEFAULT.to_vec()),
             text_cursor: Cell::new(None),
+            cursor_icon: Cell::new(None),
         }
     }
 
@@ -144,6 +148,7 @@ impl InputState {
     pub fn start(&self, dom: &Dom, layout: &LayoutDom) {
         self.text_input_enabled.set(false);
         self.text_cursor.set(None);
+        self.cursor_icon.set(None);
         self.notify_focus(dom, layout);
     }
 
@@ -194,6 +199,17 @@ impl InputState {
     /// Should be in physical pixels. The [`Rect`] is the input box, and the [`i32`] is the cursor's position inside.
     pub fn get_text_cursor(&self) -> Option<(Rect, i32)> {
         self.text_cursor.get()
+    }
+
+    /// Requests a cursor icon. Should be called every update from a widget
+    /// that wants a cursor icon.
+    pub fn set_cursor_icon(&self, icon: CursorIcon) {
+        self.cursor_icon.set(Some(icon));
+    }
+
+    /// Reports the cursor icon requested by a widget.
+    pub fn cursor_icon(&self) -> Option<CursorIcon> {
+        self.cursor_icon.get()
     }
 
     /// Returns the mouse position, or [`None`] if it's outside the window.

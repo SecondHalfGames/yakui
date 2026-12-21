@@ -3,11 +3,11 @@ mod keys;
 use sdl3::VideoSubsystem;
 use sdl3::event::{Event as SdlEvent, WindowEvent};
 use sdl3::keyboard::TextInputUtil;
-use sdl3::mouse::MouseButton as SdlMouseButton;
+use sdl3::mouse::{MouseButton as SdlMouseButton, SystemCursor};
 use sdl3::video::Window;
 use yakui_core::event::Event;
 use yakui_core::geometry::{Rect, UVec2, Vec2};
-use yakui_core::input::MouseButton;
+use yakui_core::input::{CursorIcon, MouseButton};
 
 use self::keys::{from_sdl_modifiers, from_sdl_scancode};
 
@@ -178,5 +178,22 @@ impl YakuiSdl3 {
 
             _ => false,
         }
+    }
+}
+
+pub fn to_system_cursor(icon: CursorIcon) -> SystemCursor {
+    match icon {
+        CursorIcon::Default => SystemCursor::Arrow,
+        CursorIcon::Text => SystemCursor::IBeam,
+        CursorIcon::Pointer => SystemCursor::Hand,
+        CursorIcon::Crosshair => SystemCursor::Crosshair,
+        CursorIcon::Move => SystemCursor::SizeAll,
+        CursorIcon::NotAllowed => SystemCursor::No,
+        CursorIcon::Wait => SystemCursor::Wait,
+        CursorIcon::Progress => SystemCursor::WaitArrow,
+        CursorIcon::EwResize => SystemCursor::SizeWE,
+        CursorIcon::NsResize => SystemCursor::SizeNS,
+        CursorIcon::NeswResize => SystemCursor::SizeNESW,
+        CursorIcon::NwseResize => SystemCursor::SizeNWSE,
     }
 }
