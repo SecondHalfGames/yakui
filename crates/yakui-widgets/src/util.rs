@@ -62,7 +62,7 @@ macro_rules! auto_builder {
     ( $name:ident: isize ) => { $crate::builtin_auto_builder!($name: isize); };
 
     ( $name:ident: $type:ty ) => {
-        pub fn $name<T: Into<$type>>(self, $name: T) -> Self {
+        pub fn $name<AutoBuilderValue: Into<$type>>(self, $name: AutoBuilderValue) -> Self {
             Self {
                 $name: $name.into(),
                 ..self
@@ -73,6 +73,20 @@ macro_rules! auto_builder {
 
 #[macro_export]
 macro_rules! auto_builders {
+    (
+        impl [ $($generics:tt)* ] $self_ty:ty {
+            $( $name:ident: $type:ty ),*
+            $(,)?
+        }
+    ) => {
+        impl< $($generics)* > $self_ty {
+            $(
+                $crate::util::paste::paste! {
+                    $crate::auto_builder!($name: $type);
+                }
+            )*
+        }
+    };
     (
         $struct:ident {
             $( $name:ident: $type:ty ),*
