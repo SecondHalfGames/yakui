@@ -1,6 +1,9 @@
+use std::collections::HashMap;
 use std::time::Instant;
 
 use sdl3::event::{Event, WindowEvent};
+use sdl3::mouse::{Cursor, SystemCursor};
+use yakui::input::CursorIcon;
 use yakui::{UVec2, Yakui};
 use yakui_sdl3::YakuiSdl3;
 
@@ -28,6 +31,8 @@ pub fn run<T: ExampleBody>(mut yak: Yakui, mut state: ExampleState, title: Strin
 
     let mut yak_window = YakuiSdl3::new(&window, &video_subsystem);
     let mut graphics = pollster::block_on(Graphics::new(&window, size, get_sample_count()));
+    let mut cursors = HashMap::<SystemCursor, Cursor>::new();
+    let mut cursor_icon = SystemCursor::Arrow;
 
     'main_loop: loop {
         for event in event_pump.poll_iter() {
@@ -62,6 +67,17 @@ pub fn run<T: ExampleBody>(mut yak: Yakui, mut state: ExampleState, title: Strin
         }
 
         yak_window.update(&window, &mut yak);
+
+        let next_cursor_icon =
+            yakui_sdl3::to_system_cursor(yak.cursor_icon().unwrap_or(CursorIcon::Default));
+        if next_cursor_icon != cursor_icon {
+            let cursor = cursors
+                .entry(next_cursor_icon)
+                .or_insert_with(|| Cursor::from_system(next_cursor_icon).unwrap());
+
+            cursor.set();
+            cursor_icon = next_cursor_icon;
+        }
 
         graphics.paint(&mut yak, yakui::colors::BACKGROUND_1);
 

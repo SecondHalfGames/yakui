@@ -9,6 +9,7 @@ use winit::{
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     window::{Window, WindowAttributes, WindowId},
 };
+use yakui::input::CursorIcon;
 use yakui::{Rect, UVec2, Vec2, Yakui};
 use yakui_winit::YakuiWinit;
 
@@ -32,6 +33,7 @@ pub fn run<T: ExampleBody>(yak: Yakui, state: ExampleState, title: String, body:
         window: None,
         graphics: None,
         yak_window: None,
+        cursor_icon: CursorIcon::Default,
         body,
     };
 
@@ -50,6 +52,7 @@ struct App<T: ExampleBody> {
     window: Option<Window>,
     graphics: Option<Graphics>,
     yak_window: Option<YakuiWinit>,
+    cursor_icon: CursorIcon,
 
     body: T,
 }
@@ -224,6 +227,15 @@ impl<T: ExampleBody> ApplicationHandler for App<T> {
                     for command in self.state.commands.drain(..) {
                         command(&mut self.yak);
                     }
+                }
+
+                let cursor_icon = self.yak.cursor_icon().unwrap_or(CursorIcon::Default);
+                if cursor_icon != self.cursor_icon {
+                    self.cursor_icon = cursor_icon;
+                    self.window
+                        .as_ref()
+                        .unwrap()
+                        .set_cursor(yakui_winit::to_cursor_icon(cursor_icon));
                 }
 
                 // The example graphics abstraction calls yak.paint() to get
