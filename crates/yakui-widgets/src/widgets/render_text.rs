@@ -6,7 +6,7 @@ use yakui_core::widget::{LayoutContext, PaintContext, Widget};
 use yakui_core::{Response, TextureId};
 
 use crate::auto_builders;
-use crate::font::{FontSelection, Fonts};
+use crate::font::Fonts;
 use crate::style::{TextAlignment, TextSpan, TextStyle, from_cosmic_color, to_cosmic_color};
 use crate::text_renderer::{GlyphRender, Kind, TextGlobalState};
 use crate::util::widget;
@@ -85,7 +85,7 @@ impl RenderText {
         style: &TextStyle,
         scroll: Option<cosmic_text::Scroll>,
     ) -> Response<RenderTextResponse> {
-        widget::<RenderTextWidget>((self, RenderTextContent::Plain(text), style, scroll))
+        widget::<RenderTextWidget>((self, text.into(), style, scroll))
     }
 
     /// Shows rich text. Styles not set on a span fall back to `style`.
@@ -101,18 +101,40 @@ impl RenderText {
         style: &TextStyle,
         scroll: Option<cosmic_text::Scroll>,
     ) -> Response<RenderTextResponse> {
-        widget::<RenderTextWidget>((self, RenderTextContent::Rich(spans), style, scroll))
+        widget::<RenderTextWidget>((self, spans.into(), style, scroll))
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum RenderTextContent<'a> {
+    Empty,
     Plain(&'a str),
     Rich(&'a [TextSpan]),
 }
 
+impl<'a> From<&'a str> for RenderTextContent<'a> {
+    fn from(text: &'a str) -> Self {
+        if text.is_empty() {
+            Self::Empty
+        } else {
+            Self::Plain(text)
+        }
+    }
+}
+
+impl<'a> From<&'a [TextSpan]> for RenderTextContent<'a> {
+    fn from(spans: &'a [TextSpan]) -> Self {
+        if spans.iter().all(|span| span.text.is_empty()) {
+            Self::Empty
+        } else {
+            Self::Rich(spans)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum OwnedTextContent {
+    Empty,
     Plain(String),
     Rich(Vec<TextSpan>),
 }
@@ -120,6 +142,7 @@ enum OwnedTextContent {
 impl OwnedTextContent {
     fn matches(&self, content: RenderTextContent<'_>) -> bool {
         match (self, content) {
+            (Self::Empty, RenderTextContent::Empty) => true,
             (Self::Plain(a), RenderTextContent::Plain(b)) => a == b,
             (Self::Rich(a), RenderTextContent::Rich(b)) => a.as_slice() == b,
             _ => false,
@@ -130,6 +153,7 @@ impl OwnedTextContent {
 impl From<RenderTextContent<'_>> for OwnedTextContent {
     fn from(value: RenderTextContent<'_>) -> Self {
         match value {
+            RenderTextContent::Empty => Self::Empty,
             RenderTextContent::Plain(text) => Self::Plain(text.to_owned()),
             RenderTextContent::Rich(spans) => Self::Rich(spans.to_vec()),
         }
@@ -175,7 +199,7 @@ impl Widget for RenderTextWidget {
             buffer: RefCell::default(),
 
             props: RenderText::new(),
-            content: OwnedTextContent::Plain(String::new()),
+            content: OwnedTextContent::Empty,
             style: TextStyle::default(),
             scroll: None,
             text_changed: Cell::new(true),
@@ -296,6 +320,12 @@ impl Widget for RenderTextWidget {
                 let default_attrs = fonts.font_selection.get_cosmic_attrs(&self.style.font);
 
                 match &self.content {
+                    OwnedTextContent::Empty => buffer.set_text(
+                        "",
+                        &default_attrs,
+                        cosmic_text::Shaping::Advanced,
+                        self.style.align.into(),
+                    ),
                     OwnedTextContent::Plain(text) => buffer.set_text(
                         text,
                         &default_attrs,
@@ -306,9 +336,8 @@ impl Widget for RenderTextWidget {
                         spans.iter().map(|span| {
                             (
                                 span.text.as_ref(),
-                                span_attrs(
+                                span.to_attrs(
                                     &fonts.font_selection,
-                                    span,
                                     &self.style,
                                     ctx.layout.scale_factor(),
                                 ),
@@ -519,24 +548,6 @@ impl Widget for RenderTextWidget {
     }
 }
 
-fn span_attrs<'a>(
-    fonts: &'a FontSelection,
-    span: &TextSpan,
-    style: &TextStyle,
-    scale_factor: f32,
-) -> cosmic_text::Attrs<'a> {
-    let mut attrs = fonts
-        .get_cosmic_attrs(&span.font_key(&style.font))
-        .metrics(span.to_metrics(style, scale_factor));
-
-    if let Some(color) = span.color {
-        attrs = attrs.color(to_cosmic_color(color));
-    }
-
-    attrs.text_decoration = span.decoration.into();
-    attrs
-}
-
 struct DecorationPainter<'a> {
     paint: &'a mut PaintDom,
     physical_origin: Vec2,
@@ -553,7 +564,9 @@ impl cosmic_text::Renderer for DecorationPainter<'_> {
         rect.add(self.paint);
     }
 
-    fn glyph(&mut self, _physical_glyph: cosmic_text::PhysicalGlyph, _color: cosmic_text::Color) {}
+    fn glyph(&mut self, _physical_glyph: cosmic_text::PhysicalGlyph, _color: cosmic_text::Color) {
+        unreachable!("glyphs won't be painted here")
+    }
 }
 
 fn paint_text(

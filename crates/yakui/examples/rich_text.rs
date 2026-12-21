@@ -1,7 +1,7 @@
 use std::f32::consts::TAU;
 
 use yakui::Color;
-use yakui::style::{FontFamily, TextSpan, TextStyle};
+use yakui::style::{FontFamily, TextDecoration, TextSpan, TextStyle, UnderlineStyle};
 use yakui::widgets::{Pad, RenderText};
 
 use bootstrap::ExampleState;
@@ -21,13 +21,14 @@ pub fn run(state: &mut ExampleState) {
         TextSpan::new(" and "),
         TextSpan::new("small").font_size(12.0),
         TextSpan::new(" sizes, "),
-        TextSpan::new("underlines").underline(),
+        TextSpan::new("underlines")
+            .decoration(TextDecoration::default().underline(UnderlineStyle::Single)),
         TextSpan::new(", "),
         TextSpan::new("strikethroughs")
-            .strikethrough()
+            .decoration(TextDecoration::default().strikethrough(true))
             .color(Color::GRAY),
         TextSpan::new(" and "),
-        TextSpan::new("overlines (why?)").overline(),
+        TextSpan::new("overlines (why?)").decoration(TextDecoration::default().overline(true)),
         TextSpan::new("\nLook at this "),
     ];
     spans.extend("animated rainbow text!".chars().enumerate().map(|(i, c)| {

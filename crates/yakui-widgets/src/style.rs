@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use yakui_core::geometry::Color;
 
 use crate::auto_builders;
+use crate::font::FontSelection;
 
 /// Specifies the width of the font.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -180,11 +181,36 @@ pub struct FontKey {
     pub weight: FontWeight,
 }
 
+/// Specifies the height of a line of text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LineHeight {
+    /// A multiple of the font size.
+    Ratio(f32),
+    /// A fixed height in logical pixels.
+    Px(f32),
+}
+
+impl Default for LineHeight {
+    fn default() -> Self {
+        Self::Ratio(1.2)
+    }
+}
+
+impl LineHeight {
+    /// Returns the line height in logical pixels for the given font size.
+    pub fn resolve(self, font_size: f32) -> f32 {
+        match self {
+            Self::Ratio(ratio) => font_size * ratio,
+            Self::Px(px) => px,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextStyle {
     pub font_size: f32,
     pub font: FontKey,
-    pub line_height_override: Option<f32>,
+    pub line_height: LineHeight,
     pub color: Color,
     pub align: TextAlignment,
 }
@@ -192,7 +218,7 @@ pub struct TextStyle {
 auto_builders!(TextStyle {
     font_size: f32,
     font: FontKey,
-    line_height_override: Option<f32>,
+    line_height: LineHeight,
     color: Color,
     align: TextAlignment,
 });
@@ -202,14 +228,12 @@ impl Default for TextStyle {
         Self {
             font_size: 14.0,
             font: FontKey::default(),
-            line_height_override: None,
+            line_height: LineHeight::default(),
             color: Color::WHITE,
             align: TextAlignment::Start,
         }
     }
 }
-
-const DEFAULT_LINE_HEIGHT_RATIO: f32 = 1.2;
 
 impl TextStyle {
     pub fn label() -> Self {
@@ -218,15 +242,15 @@ impl TextStyle {
         }
     }
 
-    pub fn line_height(&self) -> f32 {
-        self.line_height_override
-            .unwrap_or(self.font_size * DEFAULT_LINE_HEIGHT_RATIO)
+    /// Returns the line height in logical pixels.
+    pub fn resolve_line_height(&self) -> f32 {
+        self.line_height.resolve(self.font_size)
     }
 
     pub fn to_metrics(&self, scale_factor: f32) -> cosmic_text::Metrics {
         cosmic_text::Metrics::new(
             self.font_size * scale_factor,
-            self.line_height() * scale_factor,
+            self.resolve_line_height() * scale_factor,
         )
     }
 }
@@ -259,6 +283,15 @@ pub struct TextDecoration {
     pub overline_color: Option<Color>,
 }
 
+auto_builders!(TextDecoration {
+    underline: UnderlineStyle,
+    underline_color: Option<Color>,
+    strikethrough: bool,
+    strikethrough_color: Option<Color>,
+    overline: bool,
+    overline_color: Option<Color>,
+});
+
 impl From<TextDecoration> for cosmic_text::TextDecoration {
     fn from(value: TextDecoration) -> Self {
         Self {
@@ -280,7 +313,7 @@ pub struct TextSpan {
     pub font_style: Option<FontStyle>,
     pub stretch: Option<FontWidth>,
     pub font_size: Option<f32>,
-    pub line_height_override: Option<f32>,
+    pub line_height: Option<LineHeight>,
     pub color: Option<Color>,
     pub decoration: TextDecoration,
 }
@@ -291,7 +324,7 @@ auto_builders!(TextSpan {
     font_style: Option<FontStyle>,
     stretch: Option<FontWidth>,
     font_size: Option<f32>,
-    line_height_override: Option<f32>,
+    line_height: Option<LineHeight>,
     color: Option<Color>,
     decoration: TextDecoration,
 });
@@ -312,43 +345,42 @@ impl TextSpan {
         self.font_style(FontStyle::Italic)
     }
 
-    pub fn underline(mut self) -> Self {
-        self.decoration.underline = UnderlineStyle::Single;
-        self
-    }
-
-    pub fn strikethrough(mut self) -> Self {
-        self.decoration.strikethrough = true;
-        self
-    }
-
-    pub fn overline(mut self) -> Self {
-        self.decoration.overline = true;
-        self
-    }
-
-    pub(crate) fn font_key(&self, base: &FontKey) -> FontKey {
+    /// Returns the font key for this span, falling back to `parent` for anything the span doesn't set.
+    pub fn resolve_font_key(&self, parent: &FontKey) -> FontKey {
         FontKey {
-            family: self.family.clone().unwrap_or_else(|| base.family.clone()),
-            stretch: self.stretch.unwrap_or(base.stretch),
-            style: self.font_style.unwrap_or(base.style),
-            weight: self.weight.unwrap_or(base.weight),
+            family: self.family.clone().unwrap_or_else(|| parent.family.clone()),
+            stretch: self.stretch.unwrap_or(parent.stretch),
+            style: self.font_style.unwrap_or(parent.style),
+            weight: self.weight.unwrap_or(parent.weight),
         }
     }
 
-    pub fn to_metrics(&self, style: &TextStyle, scale_factor: f32) -> cosmic_text::Metrics {
-        let font_size = self.font_size.unwrap_or(style.font_size);
-        let line_height = match (self.line_height_override, self.font_size) {
-            (Some(line_height), _) => line_height,
-            // Keep the same ratio
-            (None, Some(font_size)) if style.font_size > 0.0 => {
-                font_size * style.line_height() / style.font_size
-            }
-            (None, Some(font_size)) => font_size * DEFAULT_LINE_HEIGHT_RATIO,
-            (None, None) => style.line_height(),
-        };
+    pub fn to_metrics(&self, parent_style: &TextStyle, scale_factor: f32) -> cosmic_text::Metrics {
+        let font_size = self.font_size.unwrap_or(parent_style.font_size);
+        let line_height = self
+            .line_height
+            .unwrap_or(parent_style.line_height)
+            .resolve(font_size);
 
         cosmic_text::Metrics::new(font_size * scale_factor, line_height * scale_factor)
+    }
+
+    pub fn to_attrs<'a>(
+        &self,
+        fonts: &'a FontSelection,
+        parent_style: &TextStyle,
+        scale_factor: f32,
+    ) -> cosmic_text::Attrs<'a> {
+        let mut attrs = fonts
+            .get_cosmic_attrs(&self.resolve_font_key(&parent_style.font))
+            .metrics(self.to_metrics(parent_style, scale_factor));
+
+        if let Some(color) = self.color {
+            attrs = attrs.color(to_cosmic_color(color));
+        }
+
+        attrs.text_decoration = self.decoration.into();
+        attrs
     }
 }
 
