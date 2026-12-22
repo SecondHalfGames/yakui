@@ -368,6 +368,25 @@ fn row_reflow() {
     });
 }
 
+#[test]
+fn column_unconstrained_stretched_children() {
+    run!({
+        let container = UnconstrainedBox::new();
+        container.show(|| {
+            column(|| {
+                for _ in 0..2 {
+                    let mut inner = List::column();
+                    inner.cross_axis_alignment = CrossAxisAlignment::Stretch;
+                    inner.show(|| {
+                        rect_50x50();
+                        rect_50x50();
+                    });
+                }
+            });
+        });
+    });
+}
+
 fn rect<V: IntoF32>(w: V, h: V) {
     colored_box(Color::WHITE, [w.to_f32(), h.to_f32()]);
 }
