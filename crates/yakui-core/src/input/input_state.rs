@@ -227,7 +227,9 @@ impl InputState {
 
     /// Sets the keys that navigate the UI, replacing the existing ones.
     pub fn set_navigation_keys(&self, keys: impl IntoIterator<Item = NavigationKey>) {
-        *self.navigation_keys.borrow_mut() = keys.into_iter().collect();
+        let mut navigation_keys = self.navigation_keys.borrow_mut();
+        navigation_keys.clear();
+        navigation_keys.extend(keys);
     }
 
     /// Attempt to navigate in a direction within the UI.
