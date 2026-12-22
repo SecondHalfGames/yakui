@@ -4,6 +4,7 @@ use {crate::WidgetId, glam::Vec2};
 
 use crate::geometry::Rect;
 use crate::input::{KeyCode, Modifiers, MouseButton};
+use crate::navigation::NavDirection;
 
 /// An event that can be handled by yakui.
 #[derive(Debug)]
@@ -55,6 +56,10 @@ pub enum Event {
 
     /// Request focus of a specific widget, or clear focus if `None`.
     RequestFocus(Option<WidgetId>),
+
+    /// Navigate the UI in a direction, as if the user pressed a navigation
+    /// key.
+    Navigate(NavDirection),
 }
 
 /// An event that can be handled by an individual widget.
