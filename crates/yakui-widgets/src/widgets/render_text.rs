@@ -112,6 +112,16 @@ pub enum RenderTextContent<'a> {
     Rich(&'a [TextSpan]),
 }
 
+impl<'a> RenderTextContent<'a> {
+    fn owned(self) -> OwnedTextContent {
+        match self {
+            Self::Empty => OwnedTextContent::Empty,
+            Self::Plain(text) => OwnedTextContent::Plain(text.to_string()),
+            Self::Rich(spans) => OwnedTextContent::Rich(spans.to_vec()),
+        }
+    }
+}
+
 impl<'a> From<&'a str> for RenderTextContent<'a> {
     fn from(text: &'a str) -> Self {
         if text.is_empty() {
@@ -146,16 +156,6 @@ impl OwnedTextContent {
             (Self::Plain(a), RenderTextContent::Plain(b)) => a == b,
             (Self::Rich(a), RenderTextContent::Rich(b)) => a.as_slice() == b,
             _ => false,
-        }
-    }
-}
-
-impl From<RenderTextContent<'_>> for OwnedTextContent {
-    fn from(value: RenderTextContent<'_>) -> Self {
-        match value {
-            RenderTextContent::Empty => Self::Empty,
-            RenderTextContent::Plain(text) => Self::Plain(text.to_owned()),
-            RenderTextContent::Rich(spans) => Self::Rich(spans.to_vec()),
         }
     }
 }
@@ -221,7 +221,7 @@ impl Widget for RenderTextWidget {
 
     fn update(&mut self, (props, content, style, scroll): Self::Props<'_>) -> Self::Response {
         if !self.content.matches(content) {
-            self.content = content.into();
+            self.content = content.owned();
             self.text_changed.set(true);
         }
 
