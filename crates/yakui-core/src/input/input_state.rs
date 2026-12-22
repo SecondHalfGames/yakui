@@ -9,7 +9,7 @@ use crate::event::{Event, EventInterest, EventResponse, WidgetEvent};
 use crate::geometry::Rect;
 use crate::id::WidgetId;
 use crate::layout::LayoutDom;
-use crate::navigation::{NavDirection, navigate};
+use crate::navigation::{NavDirection, NavigationKey, navigate};
 use crate::widget::{EventContext, FocusPolicy};
 
 use super::mouse::MouseButton;
@@ -42,6 +42,9 @@ pub struct InputState {
 
     /// If set, navigation is enabled.
     navigation_enabled: Cell<bool>,
+
+    /// Keys that navigate the UI, checked in order.
+    navigation_keys: RefCell<Vec<NavigationKey>>,
 
     /// If set, text input should be active.
     text_input_enabled: Cell<bool>,
@@ -132,6 +135,7 @@ impl InputState {
             pending_navigation: Cell::new(None),
             text_input_enabled: Cell::new(false),
             navigation_enabled: Cell::new(true),
+            navigation_keys: RefCell::new(NavigationKey::DEFAULT.to_vec()),
             text_cursor: Cell::new(None),
         }
     }
@@ -216,6 +220,16 @@ impl InputState {
         self.navigation_enabled.set(enabled);
     }
 
+    /// Returns the keys that navigate the UI.
+    pub fn navigation_keys(&self) -> Vec<NavigationKey> {
+        self.navigation_keys.borrow().clone()
+    }
+
+    /// Sets the keys that navigate the UI, replacing the existing ones.
+    pub fn set_navigation_keys(&self, keys: impl IntoIterator<Item = NavigationKey>) {
+        *self.navigation_keys.borrow_mut() = keys.into_iter().collect();
+    }
+
     /// Attempt to navigate in a direction within the UI.
     pub fn navigate(&self, dir: NavDirection) {
         self.pending_navigation.set(Some(dir));
@@ -252,6 +266,14 @@ impl InputState {
             Event::RequestFocus(id) => {
                 self.set_focus(id, false);
                 EventResponse::Bubble
+            }
+            Event::Navigate(direction) => {
+                if self.navigation_enabled.get() {
+                    self.navigate(direction);
+                    EventResponse::Sink
+                } else {
+                    EventResponse::Bubble
+                }
             }
             _ => EventResponse::Bubble,
         };
@@ -368,7 +390,12 @@ impl InputState {
             // don't attempt key navigation
             return res;
         }
-        self.key_navigate(key, down, modifiers)
+
+        if down {
+            self.key_navigate(key, modifiers)
+        } else {
+            EventResponse::Bubble
+        }
     }
 
     fn send_key_to_focus(
@@ -404,19 +431,21 @@ impl InputState {
         self.fire_event(dom, layout, id, &mut node, &event)
     }
 
-    fn key_navigate(&self, key: KeyCode, down: bool, modifiers: Modifiers) -> EventResponse {
+    fn key_navigate(&self, key: KeyCode, modifiers: Modifiers) -> EventResponse {
         if !self.navigation_enabled.get() {
             return EventResponse::Bubble;
         }
 
-        let direction = match key {
-            KeyCode::Tab if modifiers.shift() => NavDirection::Previous,
-            KeyCode::Tab => NavDirection::Next,
-            KeyCode::ArrowDown => NavDirection::Down,
-            KeyCode::ArrowUp => NavDirection::Up,
-            KeyCode::ArrowLeft => NavDirection::Left,
-            KeyCode::ArrowRight => NavDirection::Right,
-            _ => return EventResponse::Bubble,
+        let direction = {
+            let keys = self.navigation_keys.borrow();
+            let binding = keys
+                .iter()
+                .find(|binding| binding.key == key && modifiers.contains(binding.modifiers));
+
+            match binding {
+                Some(binding) => binding.direction,
+                None => return EventResponse::Bubble,
+            }
         };
 
         if self.focus().is_none()
@@ -428,11 +457,7 @@ impl InputState {
             return EventResponse::Bubble;
         }
 
-        if down {
-            self.navigate(direction);
-        }
-
-        // still sink the up too
+        self.navigate(direction);
         EventResponse::Sink
     }
 

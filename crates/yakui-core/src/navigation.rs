@@ -3,9 +3,49 @@
 
 use crate::WidgetId;
 use crate::dom::Dom;
-use crate::input::InputState;
+use crate::input::{InputState, KeyCode, Modifiers};
 use crate::layout::LayoutDom;
 use crate::widget::NavigateContext;
+
+/// A binding from a keyboard key to a navigation direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavigationKey {
+    /// The key that triggers navigation.
+    pub key: KeyCode,
+
+    /// Modifiers that must be held for this binding to apply.
+    pub modifiers: Modifiers,
+
+    /// The direction to navigate in.
+    pub direction: NavDirection,
+}
+
+impl NavigationKey {
+    /// The navigation keys yakui uses unless configured otherwise
+    pub const DEFAULT: [NavigationKey; 6] = [
+        NavigationKey::new(KeyCode::Tab, NavDirection::Previous).with_modifiers(Modifiers::SHIFT),
+        NavigationKey::new(KeyCode::Tab, NavDirection::Next),
+        NavigationKey::new(KeyCode::ArrowDown, NavDirection::Down),
+        NavigationKey::new(KeyCode::ArrowUp, NavDirection::Up),
+        NavigationKey::new(KeyCode::ArrowLeft, NavDirection::Left),
+        NavigationKey::new(KeyCode::ArrowRight, NavDirection::Right),
+    ];
+
+    /// Bind a key to a direction.
+    pub const fn new(key: KeyCode, direction: NavDirection) -> Self {
+        Self {
+            key,
+            modifiers: Modifiers::empty(),
+            direction,
+        }
+    }
+
+    /// Require the given modifiers to be held for this binding to apply.
+    pub const fn with_modifiers(mut self, modifiers: Modifiers) -> Self {
+        self.modifiers = modifiers;
+        self
+    }
+}
 
 /// Possible directions that a user can navigate in when using a gamepad or
 /// keyboard in a UI.

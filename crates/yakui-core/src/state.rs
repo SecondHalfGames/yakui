@@ -4,6 +4,7 @@ use crate::geometry::{Rect, Vec2};
 use crate::id::ManagedTextureId;
 use crate::input::InputState;
 use crate::layout::LayoutDom;
+use crate::navigation::{NavDirection, NavigationKey};
 use crate::paint::{PaintDom, PaintLimits, Texture};
 use crate::{WidgetId, context};
 
@@ -164,5 +165,20 @@ impl Yakui {
     /// Requests focus of a specific widget, or clears focus if `None`.
     pub fn request_focus(&mut self, id: Option<WidgetId>) {
         self.handle_event(Event::RequestFocus(id));
+    }
+
+    /// Attempt to navigate in a direction within the UI.
+    pub fn navigate(&mut self, direction: NavDirection) -> bool {
+        self.handle_event(Event::Navigate(direction))
+    }
+
+    /// Returns the keys that navigate the UI.
+    pub fn navigation_keys(&self) -> Vec<NavigationKey> {
+        self.input.navigation_keys()
+    }
+
+    /// Sets the keys that navigate the UI, replacing the existing ones.
+    pub fn set_navigation_keys(&mut self, keys: impl IntoIterator<Item = NavigationKey>) {
+        self.input.set_navigation_keys(keys);
     }
 }
