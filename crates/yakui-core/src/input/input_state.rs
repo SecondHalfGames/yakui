@@ -43,7 +43,7 @@ pub struct InputState {
     /// If set, navigation is enabled.
     navigation_enabled: Cell<bool>,
 
-    /// Keys that navigate the UI, checked in order.
+    /// Keys that navigate the UI.
     navigation_keys: RefCell<Vec<NavigationKey>>,
 
     /// If set, text input should be active.
@@ -440,7 +440,7 @@ impl InputState {
             let keys = self.navigation_keys.borrow();
             let binding = keys
                 .iter()
-                .find(|binding| binding.key == key && modifiers.contains(binding.modifiers));
+                .find(|binding| binding.key == key && binding.modifiers == modifiers);
 
             match binding {
                 Some(binding) => binding.direction,

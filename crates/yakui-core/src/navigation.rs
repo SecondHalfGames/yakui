@@ -13,7 +13,7 @@ pub struct NavigationKey {
     /// The key that triggers navigation.
     pub key: KeyCode,
 
-    /// Modifiers that must be held for this binding to apply.
+    /// The exact modifiers that must be held for this binding to apply.
     pub modifiers: Modifiers,
 
     /// The direction to navigate in.
@@ -31,7 +31,7 @@ impl NavigationKey {
         NavigationKey::new(KeyCode::ArrowRight, NavDirection::Right),
     ];
 
-    /// Bind a key to a direction.
+    /// Bind a key to a direction, with no modifiers held.
     pub const fn new(key: KeyCode, direction: NavDirection) -> Self {
         Self {
             key,
@@ -40,7 +40,7 @@ impl NavigationKey {
         }
     }
 
-    /// Require the given modifiers to be held for this binding to apply.
+    /// Require exactly the given modifiers to be held for this binding to apply.
     pub const fn with_modifiers(mut self, modifiers: Modifiers) -> Self {
         self.modifiers = modifiers;
         self
