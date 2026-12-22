@@ -2,7 +2,7 @@ use crate::dom::Dom;
 use crate::event::{Event, EventResponse};
 use crate::geometry::{Rect, Vec2};
 use crate::id::ManagedTextureId;
-use crate::input::InputState;
+use crate::input::{CursorIcon, InputState};
 use crate::layout::LayoutDom;
 use crate::navigation::{NavDirection, NavigationKey};
 use crate::paint::{PaintDom, PaintLimits, Texture};
@@ -160,6 +160,11 @@ impl Yakui {
     /// Gets the text cursor, if any.
     pub fn get_text_cursor(&self) -> Option<(Rect, i32)> {
         self.input.get_text_cursor()
+    }
+
+    /// Reports the cursor icon requested by a widget.
+    pub fn cursor_icon(&self) -> Option<CursorIcon> {
+        self.input.cursor_icon()
     }
 
     /// Requests focus of a specific widget, or clears focus if `None`.

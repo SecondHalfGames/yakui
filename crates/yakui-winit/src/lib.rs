@@ -7,13 +7,15 @@ use winit::event::{ElementState, MouseButton as WinitMouseButton, MouseScrollDel
 use winit::window::Window;
 use yakui_core::event::Event;
 use yakui_core::geometry::{Rect, Vec2};
-use yakui_core::input::MouseButton;
+use yakui_core::input::{CursorIcon, MouseButton};
 
 pub use self::keys::{from_winit_key, from_winit_modifiers};
 
 pub struct YakuiWinit {
     auto_scale: bool,
     auto_viewport: bool,
+    auto_cursor: bool,
+    cursor: Option<CursorIcon>,
     init: Option<InitState>,
 }
 
@@ -31,6 +33,8 @@ impl YakuiWinit {
         Self {
             auto_scale: true,
             auto_viewport: true,
+            auto_cursor: true,
+            cursor: None,
             init: Some(InitState { size, scale }),
         }
     }
@@ -49,6 +53,16 @@ impl YakuiWinit {
     /// Defaults to `true`.
     pub fn set_automatic_viewport(&mut self, enabled: bool) {
         self.auto_viewport = enabled;
+    }
+
+    /// Configure whether the mouse cursor requested by yakui widgets, like the
+    /// text cursor over a textbox, should be applied to the window
+    /// automatically. Disable this to apply it yourself.
+    pub fn set_automatic_cursor(&mut self, enabled: bool) {
+        self.auto_cursor = enabled;
+        if !enabled {
+            self.cursor = None;
+        }
     }
 
     pub fn handle_window_event(
@@ -75,6 +89,14 @@ impl YakuiWinit {
                 PhysicalPosition::new(rect.pos().x + cursor as f32, rect.pos().y),
                 PhysicalSize::new(rect.size().x, rect.size().y),
             );
+        }
+
+        if self.auto_cursor {
+            let cursor = state.cursor_icon().unwrap_or(CursorIcon::Default);
+            if self.cursor != Some(cursor) {
+                window.set_cursor(cursor_to_winit(cursor));
+                self.cursor = Some(cursor);
+            }
         }
 
         match event {
@@ -181,5 +203,22 @@ impl YakuiWinit {
             }
             _ => false,
         }
+    }
+}
+
+pub fn cursor_to_winit(icon: CursorIcon) -> winit::window::CursorIcon {
+    match icon {
+        CursorIcon::Default => winit::window::CursorIcon::Default,
+        CursorIcon::Text => winit::window::CursorIcon::Text,
+        CursorIcon::Pointer => winit::window::CursorIcon::Pointer,
+        CursorIcon::Crosshair => winit::window::CursorIcon::Crosshair,
+        CursorIcon::Move => winit::window::CursorIcon::Move,
+        CursorIcon::NotAllowed => winit::window::CursorIcon::NotAllowed,
+        CursorIcon::Wait => winit::window::CursorIcon::Wait,
+        CursorIcon::Progress => winit::window::CursorIcon::Progress,
+        CursorIcon::EwResize => winit::window::CursorIcon::EwResize,
+        CursorIcon::NsResize => winit::window::CursorIcon::NsResize,
+        CursorIcon::NeswResize => winit::window::CursorIcon::NeswResize,
+        CursorIcon::NwseResize => winit::window::CursorIcon::NwseResize,
     }
 }

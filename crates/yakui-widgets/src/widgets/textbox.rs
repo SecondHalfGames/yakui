@@ -6,7 +6,7 @@ use std::mem;
 use cosmic_text::Edit;
 use yakui_core::event::{EventInterest, EventResponse, WidgetEvent};
 use yakui_core::geometry::{Color, Constraints, FlexFit, Vec2};
-use yakui_core::input::{KeyCode, Modifiers, MouseButton};
+use yakui_core::input::{CursorIcon, KeyCode, Modifiers, MouseButton};
 use yakui_core::navigation::NavDirection;
 use yakui_core::widget::{EventContext, FocusPolicy, LayoutContext, PaintContext, Widget};
 use yakui_core::{Response, context};
@@ -125,6 +125,7 @@ pub struct TextBoxWidget {
     activated: bool,
     lost_focus: bool,
     drag: DragState,
+    hovered: bool,
 
     preedit_text: String,
     preedit_cursor: Option<cosmic_text::Cursor>,
@@ -172,6 +173,7 @@ impl Widget for TextBoxWidget {
             activated: false,
             lost_focus: false,
             drag: DragState::None,
+            hovered: false,
 
             preedit_text: String::new(),
             preedit_cursor: None,
@@ -361,6 +363,10 @@ impl Widget for TextBoxWidget {
             ctx.input.enable_text_input();
         }
 
+        if self.hovered || self.drag != DragState::None {
+            ctx.input.set_cursor_icon(CursorIcon::Text);
+        }
+
         let mut editor_ref = self.cosmic_editor.borrow_mut();
         let editor = editor_ref.as_mut().unwrap();
 
@@ -442,6 +448,16 @@ impl Widget for TextBoxWidget {
                 }
 
                 EventResponse::Sink
+            }
+
+            WidgetEvent::MouseEnter => {
+                self.hovered = true;
+                EventResponse::Bubble
+            }
+
+            WidgetEvent::MouseLeave => {
+                self.hovered = false;
+                EventResponse::Bubble
             }
 
             WidgetEvent::MouseScroll {
