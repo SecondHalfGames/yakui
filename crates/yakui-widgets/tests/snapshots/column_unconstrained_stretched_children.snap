@@ -1,0 +1,12 @@
+---
+source: crates/yakui-widgets/tests/snapshot.rs
+expression: view
+---
+- UnconstrainedBoxWidget pos(0, 0) size(inf, 1000)
+  - ListWidget pos(0, 0) size(inf, 0)
+    - ListWidget pos(0, 0) size(inf, 0)
+      - ColoredBoxWidget pos(0, 0) size(inf, 50)
+      - ColoredBoxWidget pos(0, 50) size(inf, 50)
+    - ListWidget pos(0, 0) size(inf, 0)
+      - ColoredBoxWidget pos(0, 0) size(inf, 50)
+      - ColoredBoxWidget pos(0, 50) size(inf, 50)
