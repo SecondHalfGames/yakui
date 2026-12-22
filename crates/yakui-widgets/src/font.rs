@@ -218,6 +218,7 @@ impl FontSelection {
                 .as_attrs()
                 .weight(font_key.weight.into())
                 .stretch(font_key.stretch.into())
+                .style(font_key.style.into())
         })
         .unwrap_or_else(|| {
             log::warn!(
