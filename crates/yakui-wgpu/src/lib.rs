@@ -41,6 +41,7 @@ pub struct YakuiWgpu {
     textures: Arena<GpuTexture>,
     managed_textures: HashMap<ManagedTextureId, GpuManagedTexture>,
     texture_bindgroup_cache: TextureBindgroupCache,
+    texture_generation: u32,
 }
 
 /// Holds per-surface buffers that yakui-wgpu needs to paint
@@ -225,6 +226,7 @@ impl YakuiWgpu {
             managed_textures: HashMap::new(),
 
             texture_bindgroup_cache: TextureBindgroupCache::new(layout, default_bindgroup),
+            texture_generation: u32::MAX,
         }
     }
 
@@ -488,6 +490,12 @@ impl YakuiWgpu {
         profiling::scope!("update_textures");
 
         let textures = paint.textures();
+
+        if textures.generation() == self.texture_generation {
+            return;
+        }
+
+        self.texture_generation = textures.generation();
 
         {
             for (id, texture) in textures.iter() {
