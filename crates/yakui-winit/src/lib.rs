@@ -94,7 +94,7 @@ impl YakuiWinit {
         if self.auto_cursor {
             let cursor = state.cursor_icon().unwrap_or(CursorIcon::Default);
             if self.cursor != Some(cursor) {
-                window.set_cursor(to_cursor_icon(cursor));
+                window.set_cursor(cursor_to_winit(cursor));
                 self.cursor = Some(cursor);
             }
         }
@@ -206,7 +206,7 @@ impl YakuiWinit {
     }
 }
 
-pub fn to_cursor_icon(icon: CursorIcon) -> winit::window::CursorIcon {
+pub fn cursor_to_winit(icon: CursorIcon) -> winit::window::CursorIcon {
     match icon {
         CursorIcon::Default => winit::window::CursorIcon::Default,
         CursorIcon::Text => winit::window::CursorIcon::Text,

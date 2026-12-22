@@ -54,7 +54,7 @@ impl YakuiSdl3 {
 
     pub fn update(&mut self, window: &Window, state: &mut yakui_core::Yakui) {
         if self.auto_cursor {
-            let cursor = to_system_cursor(state.cursor_icon().unwrap_or(CursorIcon::Default));
+            let cursor = cursor_to_sdl3(state.cursor_icon().unwrap_or(CursorIcon::Default));
             if self.cursor != Some(cursor) {
                 self.cursors
                     .entry(cursor)
@@ -210,7 +210,7 @@ impl YakuiSdl3 {
     }
 }
 
-pub fn to_system_cursor(icon: CursorIcon) -> SystemCursor {
+pub fn cursor_to_sdl3(icon: CursorIcon) -> SystemCursor {
     match icon {
         CursorIcon::Default => SystemCursor::Arrow,
         CursorIcon::Text => SystemCursor::IBeam,
