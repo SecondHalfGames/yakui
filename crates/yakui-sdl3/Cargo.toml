@@ -10,3 +10,9 @@ edition = "2024"
 yakui-core = { path = "../yakui-core", version = "0.3.0" }
 
 sdl3.workspace = true
+
+# Build tests against a source copy so that:
+# - Tests work on Windows without additional libraries installed
+# - We're always testing against the latest version of SDL3
+[dev-dependencies]
+sdl3 = { workspace = true, features = ["build-from-source"] }
